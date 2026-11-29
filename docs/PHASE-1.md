@@ -94,3 +94,4 @@ An 80 mm receipt printer cannot output a full-size bank cheque. A landscape prev
 - Garuda upload persists in R2 and remains private behind authenticated access.
 - A4 and 80 mm print actions invoke the real browser print dialog.
 - Physical output, Thai character shape, scale, paper feed and cutter must be verified on the actual JP80; the application has not been hardware-validated yet.
+- The direct BLE adapter tries the JP80H-UB candidate GATT service/characteristic documented by an external MIT SDK. The supplied listing only says JP80, so a matching submodel/firmware is not confirmed. The app reports connection failure if the service or writable characteristic is absent; it does not pretend to connect.
