@@ -467,13 +467,15 @@ async function routeApi(request, env) {
     const body = await readJson(request);
     const documentId = String(body.documentId || "");
     const paperSize = String(body.paperSize || "");
+    const action = String(body.action || "print_requested");
     if (!/^[0-9a-f-]{36}$/i.test(documentId) || !["80mm", "A4"].includes(paperSize)) return errorResponse("ข้อมูลการพิมพ์ไม่ถูกต้อง");
+    if (!["print_requested", "bluetooth_transfer_completed"].includes(action)) return errorResponse("ประเภทประวัติการพิมพ์ไม่ถูกต้อง");
     const document = await env.DB.prepare("SELECT id FROM payment_orders WHERE id = ?").bind(documentId).first();
     if (!document) return errorResponse("ไม่พบเอกสารที่ต้องการพิมพ์", 404);
     await env.DB.prepare(
-      "INSERT INTO print_logs (id, user_id, document_id, paper_size, action, created_at) VALUES (?, ?, ?, ?, 'print_requested', ?)"
-    ).bind(crypto.randomUUID(), user.id, documentId, paperSize, nowIso()).run();
-    return responseJson({ accepted: true, action: "print_requested" }, 202);
+      "INSERT INTO print_logs (id, user_id, document_id, paper_size, action, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), user.id, documentId, paperSize, action, nowIso()).run();
+    return responseJson({ accepted: true, action }, 202);
   }
 
   return errorResponse("ไม่พบ API ที่ร้องขอ", 404);
