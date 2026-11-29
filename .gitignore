@@ -8,3 +8,5 @@ dist/
 .env.*
 !.dev.vars.example
 .DS_Store
+
+.secrets*.json
