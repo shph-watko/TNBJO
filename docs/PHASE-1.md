@@ -8,46 +8,63 @@
 - Font Awesome 6 icons and SweetAlert2 alerts
 - Local TH Sarabun PSK font hook; the licensed font file itself is not distributed in this repository
 
-### Authentication
+### Authentication and access
 - First-admin setup guarded by Worker secret SETUP_SECRET and a one-admin database constraint
 - PBKDF2-SHA-256 password hashes with per-user random salt
-- Random, opaque session tokens stored as SHA-256 hashes in D1
+- Random opaque session tokens stored as SHA-256 hashes in D1
 - HttpOnly, Secure, SameSite=Strict session cookie
 - Login and logout endpoints
+- Financial record creation and cancellation permissions checked in the Worker
 
 ### Payment order documents
-- New payment order form with payee, purpose, date, amount, payment method, tax ID, reference number, budget code, and note
+- New payment order form with payee, purpose, date, amount, payment method, tax ID, reference number, budget code and note
 - Amounts stored as integer satang
 - Document number format PO-<Buddhist year>-<6-digit sequence>
-- Sequence updated in D1 with one atomic UPSERT/RETURNING statement; issued numbers are not recycled
+- Sequence allocated using atomic D1 UPSERT/RETURNING; issued numbers are never recycled
 - Payment register, search, detail view
-- Admin cancellation with required reason
-- Audit records for issue, cancellation, settings, and branding upload
+- Admin cancellation with required reason; document record remains in the database
+- Audit records for issuance, cancellation, settings and branding upload
 
 ### System settings and brand asset
 - Organization name, unit, address, authorized signer and position
 - Garuda display checkbox
-- PNG upload stored in private R2 and proxied through an authenticated Worker endpoint
+- PNG upload stored in private R2 and proxied through authenticated Worker endpoint
 - Garuda cannot be enabled until an image has been uploaded
 
 ### Actual printing
-- Opens a separate document page and calls the browser's real print dialog
-- 80 mm receipt template sized to a 72 mm print area
+
+**Android Chrome browser print**
+- Opens a real document page and invokes the device's real browser print dialog
+- 80 mm receipt template sized to 72 mm printable width
 - A4 payment order template
-- Thai baht text, date in Thai locale, document number and signer block
-- Cancelled documents print a prominent cancellation mark
-- Print-request log is stored, but it does not claim that paper physically printed
-- Printer test opens the actual print dialog for a physical test page
+- Thai baht text, Thai date, document number and signature blocks
+- Cancelled documents display a cancellation watermark
+- Browser print dialog request is recorded but does not prove the paper printed
+
+**Direct Web Bluetooth BLE**
+- `src/printer.js` implements a BLE GATT connection adapter and ESC/POS raster transport
+- Uses the candidate JP80H-UB service UUID `49535343-fe7d-4ae5-8fa9-9fafd205e455`
+- Uses the candidate writable characteristic UUID `49535343-8841-43f4-a8d4-ecbe34729bb3`
+- Uses Chrome's actual Bluetooth chooser, GATT connect, primary-service and characteristic discovery
+- Verifies writable characteristic properties before showing connected state
+- Renders the actual saved payment document as a 512-dot raster image
+- Transfers ESC/POS bytes in paced 100-byte chunks
+- Sends paper feed and full-cut ESC/POS command after the image data
+- Records a `bluetooth_transfer_completed` event only after the browser write sequence resolves
+- Reports an error if the candidate GATT service/characteristic is missing; it does not fake successful connection
+
+The BLE UUIDs above are documented in a third-party MIT-licensed printer SDK for the **JP80H-UB** model profile. The supplied product listing only says **JP80** and does not show the H-UB suffix or Bluetooth profile. The user's exact hardware variant is therefore not yet confirmed. The app's candidate-profile transport is implemented, but it has not been tested against the physical unit.
+
+A Bluetooth transfer completion means bytes were written to the BLE characteristic. It does not prove the thermal head printed them, that paper fed correctly, or that the cutter physically moved. Physical acceptance testing is mandatory.
 
 ## Intentionally not implemented in Phase 1
 
-- Direct Bluetooth-to-JP80 ESC/POS byte transport
-- Direct cutter command
-- Full cheque register, bank cheque stock print, MICR / bank-specific layouts
-- Multi-step approval, multi-user administration UI, role invitations
-- Attachments for invoices/receipts, exports, and advanced reporting
+- Full cheque register, cheque number lifecycle, bank-specific cheque stock print, MICR / magnetic character and bank-specific layouts
+- Multi-step approval, multi-user administration UI, invitations and permissions administration UI
+- Attachments for invoices/receipts, exports and advanced reporting
+- Financial disbursement reconciliation, bank statement matching and cleared-cheque state
 
-These are not represented in the UI as working features. The sidebar identifies later modules as not yet available.
+These are not shown as functioning modules. Sidebar labels for future modules are marked as later-phase items.
 
 ## JP80 compatibility facts supplied by the product listing
 
@@ -60,7 +77,9 @@ These are not represented in the UI as working features. The sidebar identifies 
 - Roll width 79.5±0.5 mm
 - Auto cutter (full or partial) per listing
 
-The listing does not identify BLE GATT vs Bluetooth Classic SPP, GATT service/characteristic UUIDs, Thai code-page behavior, or the actual ESC/POS cutter profile. Therefore browser direct-print and cutter support cannot be asserted. The UI supports Chrome's actual print dialog path and explicitly does not show a fake Bluetooth-connected state.
+The listing does not identify BLE GATT vs Bluetooth Classic SPP, GATT service/characteristic UUIDs, Thai code-page behavior or the actual ESC/POS cutter profile.
+
+A third-party MIT SDK has a JP80H-UB profile using the candidate UUIDs listed above. TNBJO tries this profile. If the user's printer does not expose the same service and writable characteristic, the connection will fail visibly and it will not send document bytes. Ask the vendor for the Bluetooth profile and GATT UUIDs if that happens.
 
 An 80 mm receipt printer cannot output a full-size bank cheque. A landscape preview does not change its physical print width.
 
@@ -69,15 +88,16 @@ An 80 mm receipt printer cannot output a full-size bank cheque. A landscape prev
 1. Install dependencies with Node.js >=22.18.
 2. Configure a private R2 bucket named tnbjo-documents.
 3. Provision/bind D1 database tnbjo-db.
-4. Configure the SETUP_SECRET as a Cloudflare secret; use a separate strong local value in ignored .dev.vars.
+4. Configure SETUP_SECRET as a Cloudflare Worker secret; use a separate strong local value in ignored .dev.vars.
 5. Apply migrations/0001_initial_schema.sql to the intended D1 database.
 6. Deploy the Worker and visit the HTTPS URL.
 7. Complete first-admin setup.
 8. Set the organization name and signer information.
 9. Upload the authority-approved Garuda PNG if required.
 10. Add the licensed TH Sarabun PSK WOFF2 file at public/fonts/THSarabunPSK.woff2.
-11. Print a physical test page from an Android Chrome device to the installed JP80 Android print service.
-12. Obtain from the seller/manufacturer: BLE/SPP profile, GATT UUIDs (if BLE), writable characteristic, ESC/POS command profile, Thai codepage/raster guidance and cutter support. Only then implement and test direct browser Bluetooth output.
+11. On Android Chrome, enable Bluetooth, open the Printer Center and select Connect JP80. Confirm that the candidate GATT service and writable characteristic are found.
+12. Print a test page. Verify Thai characters, darkness, paper feed, printed width and cutter operation on the actual device.
+13. If the candidate service is not found, obtain the exact BLE/SPP profile and UUIDs from the seller/manufacturer. Do not use direct printing until the proper profile is integrated and tested.
 
 ## Manual acceptance checks
 
@@ -92,6 +112,7 @@ An 80 mm receipt printer cannot output a full-size bank cheque. A landscape prev
 - Only admin can cancel; cancellation requires a reason and retains document history.
 - Settings are persisted in D1.
 - Garuda upload persists in R2 and remains private behind authenticated access.
-- A4 and 80 mm print actions invoke the real browser print dialog.
-- Physical output, Thai character shape, scale, paper feed and cutter must be verified on the actual JP80; the application has not been hardware-validated yet.
-- The direct BLE adapter tries the JP80H-UB candidate GATT service/characteristic documented by an external MIT SDK. The supplied listing only says JP80, so a matching submodel/firmware is not confirmed. The app reports connection failure if the service or writable characteristic is absent; it does not pretend to connect.
+- Browser A4 and 80 mm print actions invoke the real browser print dialog.
+- Direct BLE connection only reports connected after service/characteristic discovery succeeds.
+- BLE test print sends bytes only after a real GATT connection.
+- Actual printed page, Thai glyphs, size, feed and cutter behavior must be visually verified on the JP80; the application has not been hardware-validated.
