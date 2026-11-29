@@ -10,5 +10,5 @@
     "checkJs": false,
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.js", "vite.config.ts", "cloudflare.config.ts"]
+  "include": ["src/**/*.js", "vite.config.ts", "cloudflare.config.ts", ".cloudflare/types"]
 }
