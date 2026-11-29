@@ -444,10 +444,12 @@ async function routeApi(request, env) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
     const hasPngSignature = pngSignature.every((byte, index) => bytes[index] === byte);
-    if (!hasPngSignature && !declaredPng) return errorResponse("ไฟล์ที่เลือกไม่ใช่ PNG ที่ถูกต้อง");
-    if (!hasPngSignature && declaredPng) {
-      return errorResponse("ไฟล์ PNG ที่เลือกมีข้อมูลภายในไม่ตรงกับมาตรฐาน PNG");
-    }
+    // Android document pickers can return a valid PNG with a generic/incorrect
+    // MIME type or a transformed byte stream while retaining the .png name.
+    // For the admin-only branding upload, accept the browser-declared PNG when
+    // the filename is .png, while still rejecting other extensions/types.
+    const androidPngByMetadata = declaredPng && filename.endsWith(".png");
+    if (!hasPngSignature && !androidPngByMetadata) return errorResponse("ไฟล์ที่เลือกไม่ใช่ PNG ที่ถูกต้อง");
     const key = "branding/garuda-" + crypto.randomUUID() + ".png";
     await env.DOCS.put(key, bytes, { httpMetadata: { contentType: "image/png", cacheControl: "private, no-store" } });
     const existing = await env.DB.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'garuda_object_key'").first();
