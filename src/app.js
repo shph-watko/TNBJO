@@ -116,7 +116,7 @@ function renderShell() {
   ].join("");
   const adminLinks = isAdmin
     ? pageLink("users","จัดการผู้ใช้งาน","fa-users-gear",current) + pageLink("settings","ตั้งค่าระบบ","fa-gear",current)
-    : (role==="finance" ? pageLink("settings","ตั้งค่าระบบ","fa-gear",current) : "");
+    : "";
   const mobileLinks = [
     pageLink("dashboard","ภาพรวม","fa-chart-pie",current),
     ...(canCreate ? [pageLink("new","สร้าง","fa-circle-plus",current)] : []),
@@ -190,6 +190,9 @@ async function renderDashboard() {
   content.innerHTML = `
     ${pageHeading("ภาพรวมระบบ", "ข้อมูลสรุปจากเอกสารที่บันทึกไว้ในฐานข้อมูล", '<a class="button button-primary" href="#/new"><i class="fa-solid fa-plus"></i> สร้างใบสั่งจ่าย</a>')}
     <section class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-top"><span>รอตรวจสอบ</span><div class="kpi-icon"><i class="fa-solid fa-magnifying-glass"></i></div></div><div class="kpi-value">${Number(s.pending_review_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">รอผู้ตรวจสอบดำเนินการ</div></div>
+      <div class="kpi-card"><div class="kpi-top"><span>รออนุมัติขั้นสุดท้าย</span><div class="kpi-icon"><i class="fa-solid fa-stamp"></i></div></div><div class="kpi-value">${Number(s.pending_final_approval || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">รอผู้ดูแลระบบอนุมัติ</div></div>
+      <div class="kpi-card"><div class="kpi-top"><span>อนุมัติแล้ว</span><div class="kpi-icon"><i class="fa-solid fa-circle-check"></i></div></div><div class="kpi-value">${Number(s.approved_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">เอกสารผ่านขั้นตอนอนุมัติ</div></div>
       <div class="kpi-card"><div class="kpi-top"><span>เอกสารทั้งหมด</span><div class="kpi-icon"><i class="fa-solid fa-file-lines"></i></div></div><div class="kpi-value">${Number(s.total_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">จำนวนใบสั่งจ่ายในฐานข้อมูล</div></div>
       <div class="kpi-card"><div class="kpi-top"><span>เอกสารที่ออกแล้ว</span><div class="kpi-icon"><i class="fa-solid fa-file-circle-check"></i></div></div><div class="kpi-value">${Number(s.issued_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">ยังไม่ใช่สถานะการจ่ายเงินจริง</div></div>
       <div class="kpi-card"><div class="kpi-top"><span>เอกสารยกเลิก</span><div class="kpi-icon"><i class="fa-solid fa-ban"></i></div></div><div class="kpi-value">${Number(s.cancelled_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">เก็บประวัติไว้ตรวจสอบย้อนหลัง</div></div>
@@ -198,6 +201,9 @@ async function renderDashboard() {
     <div class="quick-grid">
       <a class="quick-card" href="#/new"><div class="quick-icon"><i class="fa-solid fa-file-circle-plus"></i></div><div><strong>จัดทำใบสั่งจ่าย</strong><span>บันทึกข้อมูลและออกเลขที่เอกสาร</span></div></a>
       <a class="quick-card" href="#/payments"><div class="quick-icon"><i class="fa-solid fa-folder-open"></i></div><div><strong>ทะเบียนเอกสาร</strong><span>ค้นหาและเปิดดูเอกสารย้อนหลัง</span></div></a>
+      <a class="quick-card" href="#/approvals"><div class="quick-icon"><i class="fa-solid fa-stamp"></i></div><div><strong>ตรวจสอบและอนุมัติ</strong><span>ดำเนินการตามลำดับผู้ตรวจสอบและผู้อนุมัติ</span></div></a>
+      <a class="quick-card" href="#/cheques"><div class="quick-icon"><i class="fa-solid fa-money-check"></i></div><div><strong>ทะเบียนเช็ค</strong><span>บันทึกเลขที่เช็คและสถานะการเรียกเก็บ</span></div></a>
+      <a class="quick-card" href="#/reports"><div class="quick-icon"><i class="fa-solid fa-chart-column"></i></div><div><strong>รายงานการจ่ายเงิน</strong><span>กรองข้อมูลและส่งออก CSV</span></div></a>
       <a class="quick-card" href="#/printer"><div class="quick-icon"><i class="fa-solid fa-print"></i></div><div><strong>ศูนย์เครื่องพิมพ์</strong><span>ตรวจสอบและทดสอบหน้าพิมพ์</span></div></a>
     </div>
     <section class="panel">
