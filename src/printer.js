@@ -15,6 +15,7 @@ export class JP80BlePrinter {
     this.lastError = null;
     this.onStatusChange = onStatusChange;
     this._disconnectHandler = null;
+    this.stage = "idle";
   }
 
   _setStatus(status, error = null) {
@@ -38,11 +39,13 @@ export class JP80BlePrinter {
     this._setStatus("connecting");
     try {
       // This GATT profile is a candidate for JP80H-UB variants. It must be confirmed on the actual JP80 unit.
+      this.stage = "select";
       const device = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices: [SERVICE_UUID],
       });
       this.device = device;
+      this.stage = "connect";
 
       this._disconnectHandler = () => {
         this.server = null;
@@ -53,14 +56,18 @@ export class JP80BlePrinter {
 
       if (!device.gatt) throw new Error("อุปกรณ์ที่เลือกไม่มี GATT interface (อาจเป็น Bluetooth Classic SPP)");
       this.server = await device.gatt.connect();
+      this.stage = "service";
       const service = await this.server.getPrimaryService(SERVICE_UUID);
+      this.stage = "characteristic";
       this.characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+      this.stage = "write";
 
       const props = this.characteristic.properties;
       if (!props.write && !props.writeWithoutResponse) {
         throw new Error("ช่องทาง Bluetooth ของเครื่องไม่มีสิทธิ์รับข้อมูลพิมพ์");
       }
 
+      this.stage = "connected";
       this._setStatus("connected");
       return device.name || "เครื่องพิมพ์ Bluetooth";
     } catch (error) {
@@ -77,7 +84,9 @@ export class JP80BlePrinter {
   _friendlyError(error) {
     const name = error?.name || "";
     const message = error?.message || String(error);
-    if (name === "NotFoundError") return "ยังไม่ได้เลือกอุปกรณ์ Bluetooth หรือยกเลิกหน้าต่างเลือกอุปกรณ์";
+    if (name === "NotFoundError" && this.stage === "select") return "ยังไม่ได้เลือกอุปกรณ์ Bluetooth หรือยกเลิกหน้าต่างเลือกอุปกรณ์";
+    if (name === "NotFoundError" && this.stage === "service") return "เชื่อมต่ออุปกรณ์ได้ แต่ไม่พบ GATT service ของโปรไฟล์ JP80H-UB เครื่องนี้อาจใช้โปรไฟล์ BLE อื่นหรือ Bluetooth Classic SPP";
+    if (name === "NotFoundError" && this.stage === "characteristic") return "พบ GATT service แต่ไม่พบ writable characteristic ของโปรไฟล์ JP80H-UB";
     if (name === "SecurityError") return "เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้ Bluetooth กรุณาตรวจสอบสิทธิ์เว็บไซต์";
     if (name === "NotSupportedError") return "ไม่พบ BLE GATT service ที่โปรไฟล์ JP80H-UB ใช้ อุปกรณ์นี้อาจเป็น Bluetooth Classic SPP หรือใช้ service คนละชุด";
     if (message.includes("service") || message.includes("Service")) return "เชื่อมต่ออุปกรณ์ได้ แต่ไม่พบ GATT service ของโปรไฟล์ JP80H-UB จึงยังไม่ส่งคำสั่งพิมพ์";
@@ -180,7 +189,7 @@ function thaiMoneyText(satangValue) {
   const coins = satang % 100;
   const digit = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
   const place = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
-  const belowMillion = (n) => {
+  const belowMillion = (n, forceEd = false) => {
     const str = String(Math.floor(n));
     let result = "";
     for (let i = 0; i < str.length; i += 1) {
@@ -188,16 +197,16 @@ function thaiMoneyText(satangValue) {
       const p = str.length - i - 1;
       if (d === 0) continue;
       if (p === 1) result += d === 1 ? "สิบ" : d === 2 ? "ยี่สิบ" : digit[d] + "สิบ";
-      else if (p === 0) result += d === 1 && n > 1 ? "เอ็ด" : digit[d];
+      else if (p === 0) result += d === 1 && (n > 1 || forceEd) ? "เอ็ด" : digit[d];
       else result += digit[d] + place[p];
     }
     return result;
   };
-  const thaiNumber = (n) => {
-    if (n < 1000000) return belowMillion(n);
+  const thaiNumber = (n, forceEd = false) => {
+    if (n < 1000000) return belowMillion(n, forceEd);
     const million = Math.floor(n / 1000000);
     const remain = n % 1000000;
-    return thaiNumber(million) + "ล้าน" + (remain ? thaiNumber(remain) : "");
+    return thaiNumber(million) + "ล้าน" + (remain ? thaiNumber(remain, true) : "");
   };
   if (baht === 0 && coins === 0) return "ศูนย์บาทถ้วน";
   return (baht ? thaiNumber(baht) + "บาท" : "") + (coins ? thaiNumber(coins) + "สตางค์" : "ถ้วน");
