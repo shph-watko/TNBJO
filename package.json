@@ -3,14 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": { "node": ">=22.18.0" },
   "scripts": {
     "dev": "cf dev",
     "build": "cf build",
     "deploy": "cf deploy",
-    "typecheck": "cf workers types"
+    "typecheck": "cf workers types && tsc --noEmit"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "latest",
+    "@cloudflare/vite-plugin": "beta",
     "cf": "latest",
     "typescript": "latest",
     "vite": "latest"
