@@ -489,7 +489,7 @@ async function routeApi(request, env) {
     return responseJson({ approvals: result.results || [] });
   }
 
-  const approvalActionMatch = path.match(/^\/api\\/approvals\\/([0-9a-f-]{36})\\/action$/i);
+  const approvalActionMatch = path.match(/^\/api\/approvals\/([0-9a-f-]{36})\/action$/i);
   if (approvalActionMatch && method === "POST") {
     requireSameOrigin(request);
     const body = await readJson(request);
@@ -572,7 +572,7 @@ async function routeApi(request, env) {
     return responseJson({ user:{ id, display_name:displayName, username, role, is_active:1, created_at:createdAt } }, 201);
   }
 
-  const userMatch = path.match(/^\/api\\/users\\/([0-9a-f-]{36})$/i);
+  const userMatch = path.match(/^\/api\/users\/([0-9a-f-]{36})$/i);
   if (userMatch && method === "PATCH") {
     requireSameOrigin(request);
     requireRole(user, ["admin"]);
@@ -605,7 +605,7 @@ async function routeApi(request, env) {
     return responseJson({ok:true});
   }
 
-  const resetUserMatch = path.match(/^\/api\\/users\\/([0-9a-f-]{36})\\/password$/i);
+  const resetUserMatch = path.match(/^\/api\/users\/([0-9a-f-]{36})\/password$/i);
   if (resetUserMatch && method === "POST") {
     requireSameOrigin(request);
     requireRole(user, ["admin"]);
@@ -668,7 +668,7 @@ async function routeApi(request, env) {
     return responseJson({ok:true,id},201);
   }
 
-  const chequeStatusMatch=path.match(/^\/api\\/cheques\\/([0-9a-f-]{36})\\/status$/i);
+  const chequeStatusMatch=path.match(/^\/api\/cheques\/([0-9a-f-]{36})\/status$/i);
   if(chequeStatusMatch&&method==="POST"){
     requireSameOrigin(request);
     requireRole(user,["admin","finance"]);
