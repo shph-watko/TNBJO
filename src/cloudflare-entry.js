@@ -3,6 +3,7 @@ import html from "../index.html?raw";
 import css from "../public/app.css?raw";
 import app from "./app.js?raw";
 import printer from "./printer.js?raw";
+import phase2 from "./phase2.js?raw";
 
 const ASSETS = new Map([
   ["/", { body: html, type: "text/html; charset=utf-8" }],
@@ -10,6 +11,7 @@ const ASSETS = new Map([
   ["/app.css", { body: css, type: "text/css; charset=utf-8" }],
   ["/src/app.js", { body: app, type: "text/javascript; charset=utf-8" }],
   ["/src/printer.js", { body: printer, type: "text/javascript; charset=utf-8" }],
+  ["/src/phase2.js", { body: phase2, type: "text/javascript; charset=utf-8" }],
 ]);
 
 function staticResponse(request, asset) {
