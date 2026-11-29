@@ -365,11 +365,15 @@ async function routeApi(request, env) {
     const reason = String(body.reason || "").trim();
     if (reason.length < 5 || reason.length > 500) return errorResponse("กรุณาระบุเหตุผลการยกเลิกอย่างน้อย 5 ตัวอักษร");
     const cancelledAt = nowIso();
-    const updated = await env.DB.prepare(
-      "UPDATE payment_orders SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, cancel_reason = ?, updated_at = ? WHERE id = ? AND status = 'issued'"
-    ).bind(cancelledAt, user.id, reason, cancelledAt, cancelMatch[1]).run();
-    if (!updated.meta || updated.meta.changes !== 1) return errorResponse("ไม่พบเอกสาร หรือเอกสารถูกยกเลิกไปแล้ว", 409);
-    await addAudit(env, user.id, "payment_order.cancelled", "payment_order", cancelMatch[1], { reason });
+    const batchResult = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE payment_orders SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, cancel_reason = ?, updated_at = ? WHERE id = ? AND status = 'issued'"
+      ).bind(cancelledAt, user.id, reason, cancelledAt, cancelMatch[1]),
+      env.DB.prepare(
+        "INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details_json, created_at) SELECT ?, ?, 'payment_order.cancelled', 'payment_order', ?, ?, ? WHERE EXISTS (SELECT 1 FROM payment_orders WHERE id = ? AND status = 'cancelled' AND cancelled_at = ? AND cancelled_by = ?)"
+      ).bind(crypto.randomUUID(), user.id, cancelMatch[1], JSON.stringify({ reason }), cancelledAt, cancelMatch[1], cancelledAt, user.id),
+    ]);
+    if (!batchResult[0].meta || batchResult[0].meta.changes !== 1) return errorResponse("ไม่พบเอกสาร หรือเอกสารถูกยกเลิกไปแล้ว", 409);
     return responseJson({ ok: true });
   }
 
@@ -408,8 +412,12 @@ async function routeApi(request, env) {
         "INSERT INTO system_settings (setting_key, setting_value, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_by = excluded.updated_by, updated_at = excluded.updated_at"
       ).bind(key, value, user.id, updatedAt)
     );
+    statements.push(
+      env.DB.prepare(
+        "INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, 'system_settings.updated', 'system_settings', 'global', ?, ?)"
+      ).bind(crypto.randomUUID(), user.id, JSON.stringify({ garudaEnabled }), updatedAt)
+    );
     await env.DB.batch(statements);
-    await addAudit(env, user.id, "system_settings.updated", "system_settings", "global", { garudaEnabled });
     return responseJson({ settings: await getSystemSettings(env) });
   }
 
