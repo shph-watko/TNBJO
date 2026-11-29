@@ -77,6 +77,7 @@ Web Bluetooth บน Chrome ทำงานกับ BLE GATT; หาก JP80 �
 - docs/ARCHITECTURE.md
 - docs/PRINTER-COMPATIBILITY.md
 - docs/PHASE-1.md
+- docs/DEPLOYMENT.md
 
 ## ความปลอดภัยและความถูกต้อง
 
