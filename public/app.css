@@ -223,3 +223,23 @@ textarea.control { min-height: 90px; resize: vertical; }
   .print-mode .receipt-document .signature-line { height: 8mm; }
   @page { margin: 3mm; }
 }
+
+/* Phase 2 workflow */
+.status-pending { color:#7a5414; background:#fff4d8; border:1px solid #f0ddad; }
+.status-muted { color:#657386; background:#eef1f5; border:1px solid #dce2e9; }
+.action-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.button-small { min-height:32px; padding:5px 9px; font-size:13px; border-radius:8px; }
+.user-role-select { min-width:125px; padding:7px 9px; font-size:14px; }
+.report-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+.report-summary .kpi-card { min-width:0; }
+.report-summary .kpi-top { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:13px; }
+.report-summary .kpi-value { font-size:25px; font-weight:700; color:var(--navy); margin-top:8px; overflow-wrap:anywhere; }
+@media (max-width:780px) {
+  .mobile-nav { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .mobile-nav a { min-width:0; }
+  .mobile-nav a span { font-size:10px; white-space:nowrap; }
+  .report-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .report-summary .kpi-card { padding:12px; }
+  .report-summary .kpi-value { font-size:22px; }
+  .action-row { min-width:130px; }
+}
