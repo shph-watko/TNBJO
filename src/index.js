@@ -435,12 +435,19 @@ async function routeApi(request, env) {
     const form = await request.formData();
     const file = form.get("image");
     if (!(file instanceof File)) return errorResponse("กรุณาเลือกไฟล์ PNG");
-    if (file.type !== "image/png" || file.size < 100 || file.size > 2 * 1024 * 1024) {
+    const filename = String(file.name || "").toLowerCase();
+    const declaredPng = file.type === "image/png";
+    const androidGenericPng = (file.type === "" || file.type === "application/octet-stream") && filename.endsWith(".png");
+    if (!(declaredPng || androidGenericPng) || file.size < 100 || file.size > 2 * 1024 * 1024) {
       return errorResponse("รับเฉพาะไฟล์ PNG ขนาดไม่เกิน 2 MB");
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
-    if (!pngSignature.every((byte, index) => bytes[index] === byte)) return errorResponse("ไฟล์ที่เลือกไม่ใช่ PNG ที่ถูกต้อง");
+    const hasPngSignature = pngSignature.every((byte, index) => bytes[index] === byte);
+    if (!hasPngSignature && !declaredPng) return errorResponse("ไฟล์ที่เลือกไม่ใช่ PNG ที่ถูกต้อง");
+    if (!hasPngSignature && declaredPng) {
+      return errorResponse("ไฟล์ PNG ที่เลือกมีข้อมูลภายในไม่ตรงกับมาตรฐาน PNG");
+    }
     const key = "branding/garuda-" + crypto.randomUUID() + ".png";
     await env.DOCS.put(key, bytes, { httpMetadata: { contentType: "image/png", cacheControl: "private, no-store" } });
     const existing = await env.DB.prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'garuda_object_key'").first();
