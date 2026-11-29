@@ -7,38 +7,47 @@
 - Cloudflare account with Workers, D1 and R2 access
 - GitHub repository access
 - HTTPS URL for browser use
+- Android phone with Chrome and Bluetooth enabled for direct BLE test
 
 The project uses the Cloudflare Vite plugin v2 beta and Cloudflare's cf CLI with cloudflare.config.ts. Do not add a Wrangler config to this project unless intentionally migrating the toolchain.
 
 ## Local preparation
 
-1. Clone the repo and install:
+1. Clone the repository and install dependencies:
+   ```sh
    npm install
+   ```
 2. Copy .dev.vars.example to .dev.vars.
 3. Set SETUP_SECRET to a long random string in .dev.vars.
-4. Generate Worker types / build:
+4. Generate Worker types and build:
+   ```sh
    npm run typecheck
    npm run build
+   ```
 5. Run local development with npm run dev.
 6. Use the local D1 database attached to the DB binding. Check available local D1 identifiers with:
+   ```sh
    cf d1 list --local
+   ```
 7. Apply local migrations using the ID shown by the local list:
+   ```sh
    cf d1 migrations apply <LOCAL_DATABASE_ID> --dir migrations --local
+   ```
 
 ## Cloudflare resources
 
-- D1 binding: DB -> tnbjo-db. The D1 binding is declared by name; cf can provision an automatically provisioned D1 resource when deploying, or you can create/link it explicitly and use its database ID when applying migrations.
-- R2 binding: DOCS -> tnbjo-documents. Create this bucket before deployment; R2 binding names refer to an existing bucket.
+- D1 binding: DB -> tnbjo-db. Confirm the D1 resource and its database ID for the intended account/environment.
+- R2 binding: DOCS -> tnbjo-documents. Create this bucket before deployment; R2 bindings refer to existing buckets.
 
-Before applying migrations, confirm the selected account, environment, and D1 database ID. Do not apply production migrations to the local or staging database by mistake.
+Before applying migrations, confirm the selected account, environment and D1 database ID. Do not apply production migrations to local or staging by mistake.
 
 ## Secret handling
 
-SETUP_SECRET is declared as a required Worker secret. Set it in the Cloudflare deployment environment, for example through the Cloudflare dashboard's Worker settings, or pass a private secrets file to cf deploy using the supported --secrets-file option.
+SETUP_SECRET is declared as a required Worker secret. Set it in the Cloudflare deployment environment using the Cloudflare dashboard or the supported cf CLI secret command.
 
 Never commit:
 - .dev.vars
-- .secrets.json or any file containing real secrets
+- .secrets*.json or any file containing real secrets
 - Cloudflare API tokens
 - user passwords
 
@@ -52,36 +61,39 @@ The .dev.vars.example file contains a placeholder only; do not use it as a real 
 4. Deploy with npm run deploy (or cf deploy).
 5. Retrieve the actual D1 database ID with cf d1 list.
 6. Apply migrations:
+   ```sh
    cf d1 migrations apply <DATABASE_ID> --dir migrations
+   ```
 7. Open the Worker URL over HTTPS.
 8. Complete first-admin setup with the same SETUP_SECRET configured on the Worker.
-9. Enter the actual organization name/address/signer data.
+9. Enter the actual organization name, address and signer data.
 10. Upload an authorized Garuda PNG only if the organization is permitted to use it.
 
 ## First physical print
 
+### Direct Bluetooth path
 - On Android, open the HTTPS Worker URL in Chrome.
 - Complete one-time admin setup and enter organization settings.
-- Use a real record that has been created in this database.
-- On the record detail page, select A4 or 80 mm.
-- Chrome opens the real Android print dialog. Choose the JP80 only if it is exposed by an installed Android print service or driver.
-- Confirm actual paper size, margins, Thai glyph rendering, print density and cutter operation on paper.
+- Turn on Bluetooth and power on the JP80 with paper loaded.
+- Open TNBJO Printer Center and tap Connect JP80.
+- Select the device from Chrome's Bluetooth chooser.
+- The app will look for the candidate JP80H-UB GATT service and writable characteristic. The product listing only says JP80; match is not confirmed.
+- If it connects, run the BLE test-print action.
+- Verify Thai glyphs, actual paper width, raster darkness, feed and cutter operation.
+- If service/characteristic lookup fails, ask the seller for the actual BLE/SPP profile, GATT UUIDs, write mode and ESC/POS cutter/raster specification. Do not claim a direct connection until the exact profile is added and tested.
 
-For direct Bluetooth printing, use the Center Printer menu, press Connect JP80, select the device, and ensure the expected GATT service and writable characteristic are found. Test-print first. The candidate profile is specifically documented for JP80H-UB; the supplied listing only names JP80, so hardware match remains unverified.
+### Android print-service fallback
+- Open a real payment record in TNBJO.
+- Select the Chrome print action for A4 or 80 mm.
+- Chrome opens the Android print dialog. Select JP80 only if the device/print service exposes it.
+- Confirm physical output and scale on paper.
 
-A successful Bluetooth send means the browser wrote ESC/POS bytes into the BLE characteristic. It does not prove the paper physically printed or the cutter moved. Verify on the actual unit.
+A successful BLE write means the browser transferred ESC/POS bytes to the GATT characteristic. It does not prove that the thermal head printed or that the cutter moved. A print-dialog request also does not prove a page emerged. Verify each on the actual unit.
 
-## Bluetooth direct-print gate
+## Bluetooth protocol note
 
-Do not claim or enable direct Web Bluetooth printing until the JP80 seller/manufacturer supplies:
-- Bluetooth profile: BLE GATT or Bluetooth Classic SPP
-- GATT service UUID and writable characteristic UUID (for BLE)
-- Supported ESC/POS command set / firmware
-- Thai text code page or raster image printing support
-- Cutter control command and cut mode
-
-Web Bluetooth in Chrome connects through BLE GATT. It is not a generic Classic SPP socket. If the JP80 is SPP-only, direct browser printing requires another manufacturer-supported bridge or service.
+The candidate GATT UUIDs in the app come from the JP80H-UB profile in the third-party MIT-licensed BlumiBTPrinterSDK. The exact printer shown by the user may be a different JP80 variant or Bluetooth Classic SPP device. Chrome Web Bluetooth uses BLE GATT; it is not a generic Classic SPP socket.
 
 ## Production readiness
 
-Phase 1 is an initial implementation, not an independent financial-system certification. Before real financial use, validate access controls, backups/restore, document policy, audit retention, legal form requirements, and security with the organization. Add multi-user/approval workflow and review operational permissions before wider deployment.
+Phase 1 is an initial implementation, not independent financial-system certification. Before real financial use, validate access controls, backups/restore, document policy, audit retention, legal form requirements and security with the organization. Add multi-user approval workflow and review operational permissions before wider deployment.
