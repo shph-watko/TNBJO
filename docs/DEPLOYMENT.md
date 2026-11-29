@@ -91,6 +91,10 @@ Both migrations have already been applied to the TNBJO D1 database. The d1_migra
 
 After the admin account is available, use the จัดการผู้ใช้งาน menu to create at least one reviewer account and one finance account. New payment orders require reviewer step 1 and admin final approval. Without an active reviewer account, newly created documents will remain in the review queue. Existing Phase 1 documents have approval status not_required; open an old document as admin/finance and use the Submit for approval action when it should be processed under the new workflow.
 
+## Updated print layout
+
+The latest Worker print templates use a horizontal header within the normal 80 mm roll feed, with Garuda at the upper-left, organization information to the right, high-contrast raster for direct BLE printing, and blank signature areas before each signature line. The A4 browser-print document requests landscape orientation. The font family is set to TH Sarabun PSK, but the licensed WOFF2 file must be installed at `public/fonts/THSarabunPSK.woff2`; until then the browser uses the configured fallback fonts.
+
 ## First physical print
 
 ### Direct Bluetooth path
