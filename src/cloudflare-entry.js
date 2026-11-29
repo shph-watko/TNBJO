@@ -20,7 +20,7 @@ function staticResponse(request, asset) {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "same-origin",
-    "cache-control": asset.type.startsWith("text/html") ? "no-store" : "public, max-age=300",
+    "cache-control": "no-store",
   });
   return request.method === "HEAD"
     ? new Response(null, { headers })
