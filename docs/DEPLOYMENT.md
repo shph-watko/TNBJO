@@ -69,6 +69,20 @@ The .dev.vars.example file contains a placeholder only; do not use it as a real 
 9. Enter the actual organization name, address and signer data.
 10. Upload an authorized Garuda PNG only if the organization is permitted to use it.
 
+## Existing Cloudflare deployment
+
+The initial Worker is deployed as `tnbjo` at:
+
+`https://tnbjo.hr-phonixcenter.workers.dev`
+
+The Cloudflare account has the following TNBJO resources:
+- D1: `tnbjo-db`, database ID `b07ad567-1e28-4050-99ea-ddfc44591249`
+- R2: `tnbjo-documents`
+- Worker bindings: `DB`, `DOCS`, and secret binding `SETUP_SECRET`
+- `workers.dev` is enabled; Preview URLs are disabled.
+
+The Worker currently serves the HTML/CSS/JS through module-backed responses from `src/cloudflare-entry.js` and delegates API requests to `src/index.js`. This is the deployed bootstrap path. The configured Vite Static Assets path can be adopted in a later build-based deployment; keep the Worker name and bindings unchanged.
+
 ## First physical print
 
 ### Direct Bluetooth path
