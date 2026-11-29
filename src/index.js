@@ -275,7 +275,7 @@ async function routeApi(request, env) {
       "SELECT COUNT(*) AS total_documents, SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END) AS issued_documents, SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_documents, COALESCE(SUM(CASE WHEN status = 'issued' AND document_date >= ? AND document_date < ? THEN amount_satang ELSE 0 END), 0) AS amount_this_month, SUM(CASE WHEN status = 'issued' AND document_date >= ? AND document_date < ? THEN 1 ELSE 0 END) AS issued_this_month, SUM(CASE WHEN status='issued' AND approval_status='pending_review' THEN 1 ELSE 0 END) AS pending_review_documents, SUM(CASE WHEN status='issued' AND approval_status='pending_approval' THEN 1 ELSE 0 END) AS pending_final_approval, SUM(CASE WHEN status='issued' AND approval_status='approved' THEN 1 ELSE 0 END) AS approved_documents FROM payment_orders"
     ).bind(monthStart, nextMonthDate, monthStart, nextMonthDate).first();
     const recent = await env.DB.prepare(
-      "SELECT id, document_no, document_date, payee_name, amount_satang, payment_method, status, created_at FROM payment_orders ORDER BY created_at DESC LIMIT 8"
+      "SELECT id, document_no, document_date, payee_name, amount_satang, payment_method, status, approval_status, created_at FROM payment_orders ORDER BY created_at DESC LIMIT 8"
     ).all();
     return responseJson({ summary: stats, recent: recent.results || [] });
   }
@@ -286,10 +286,10 @@ async function routeApi(request, env) {
     const search = "%" + escaped + "%";
     const result = query
       ? await env.DB.prepare(
-          "SELECT id, document_no, document_date, payee_name, purpose, amount_satang, payment_method, status, created_at FROM payment_orders WHERE document_no LIKE ? ESCAPE '\\' OR payee_name LIKE ? ESCAPE '\\' OR purpose LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT 100"
+          "SELECT id, document_no, document_date, payee_name, purpose, amount_satang, payment_method, status, approval_status, created_at FROM payment_orders WHERE document_no LIKE ? ESCAPE '\\' OR payee_name LIKE ? ESCAPE '\\' OR purpose LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT 100"
         ).bind(search, search, search).all()
       : await env.DB.prepare(
-          "SELECT id, document_no, document_date, payee_name, purpose, amount_satang, payment_method, status, created_at FROM payment_orders ORDER BY created_at DESC LIMIT 100"
+          "SELECT id, document_no, document_date, payee_name, purpose, amount_satang, payment_method, status, approval_status, created_at FROM payment_orders ORDER BY created_at DESC LIMIT 100"
         ).all();
     return responseJson({ payments: result.results || [] });
   }
