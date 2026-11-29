@@ -280,102 +280,151 @@ async function getGarudaImage() {
 }
 
 export async function buildPaymentCanvas(payment, settings) {
+  if (document.fonts?.load) {
+    await Promise.all([
+      document.fonts.load('700 26px "TH Sarabun PSK"'),
+      document.fonts.load('400 22px "TH Sarabun PSK"'),
+    ]).catch(() => {});
+  }
   if (document.fonts?.ready) await document.fonts.ready;
-  const garuda = settings.garudaEnabled ? await getGarudaImage() : null;
+
   const canvas = document.createElement("canvas");
   canvas.width = PRINT_WIDTH;
   const context = canvas.getContext("2d");
-  const maxWidth = 476;
-  const blocks = [];
+  const operations = [];
+  const margin = 20;
+  const contentWidth = PRINT_WIDTH - margin * 2;
+  let y = 16;
 
-  if (garuda) {
-    const ratio = garuda.naturalWidth / Math.max(1, garuda.naturalHeight);
-    const imageWidth = Math.min(120, 120 * ratio);
-    const imageHeight = imageWidth / ratio;
-    blocks.push({ type: "image", image: garuda, width: imageWidth, height: imageHeight, gapAfter: 8 });
-  }
-
-  const addText = (text, size = 25, bold = false, align = "left", gapAfter = 5) => {
-    if (String(text ?? "").trim()) blocks.push({ type: "text", text: String(text), size, bold, align, gapAfter });
+  const queueText = (text, atY, size, bold = false, align = "left", x = margin, maxWidth = contentWidth, gapAfter = 4) => {
+    const value = String(text ?? "").trim();
+    if (!value) return atY;
+    context.font = fontSpec(size, bold);
+    const lines = splitThaiLines(context, value, maxWidth);
+    const lineHeight = Math.ceil(size * 1.16);
+    operations.push({ type:"text", lines, x, y:atY, size, bold, align, lineHeight, maxWidth });
+    return atY + lines.length * lineHeight + gapAfter;
   };
-  const addRule = () => blocks.push({ type: "rule", gapAfter: 8 });
 
-  addText(settings.organizationName, 34, true, "center", 1);
-  addText(settings.organizationUnit, 25, false, "center", 1);
-  addText(settings.organizationAddress, 22, false, "center", 8);
-  addText("ใบสั่งจ่ายเงิน", 36, true, "center", 8);
-  if (payment.status === "cancelled") addText("ยกเลิกเอกสาร", 38, true, "center", 8);
-  addRule();
-  addText("เลขที่เอกสาร: " + payment.document_no, 25, true);
-  addText("วันที่: " + thaiDate(payment.document_date), 24);
-  addRule();
-  addText("ผู้รับเงิน", 24, true, "left", 0);
-  addText(payment.payee_name, 28, true, "left", 4);
-  if (payment.payee_tax_id) addText("เลขประจำตัวผู้เสียภาษี: " + payment.payee_tax_id, 22);
-  addText("รายละเอียด / วัตถุประสงค์", 24, true, "left", 0);
-  addText(payment.purpose, 24, false, "left", 5);
-  if (payment.source_document_no) addText("เอกสารอ้างอิง: " + payment.source_document_no, 22);
-  if (payment.budget_code) addText("รหัสงบประมาณ: " + payment.budget_code, 22);
-  addRule();
-  addText("จำนวนเงิน", 26, true, "center", 0);
-  addText(money(payment.amount_satang) + " บาท", 34, true, "center", 0);
-  addText("(" + thaiMoneyText(payment.amount_satang) + ")", 24, true, "center", 5);
-  addText("วิธีการจ่าย: " + ({ cheque: "เช็ค", transfer: "โอนเงิน", cash: "เงินสด" })[payment.payment_method], 22);
-  if (payment.note) addText("หมายเหตุ: " + payment.note, 22);
-  if (payment.status === "cancelled" && payment.cancel_reason) addText("เหตุผลยกเลิก: " + payment.cancel_reason, 22, true);
-  addRule();
-  addText("ผู้จัดทำ", 23, true, "center", 0);
-  addText("................................................", 24, false, "center", 0);
-  addText(payment.created_by_name || "", 22, false, "center", 10);
-  addText("ผู้มีอำนาจลงนาม", 23, true, "center", 0);
-  addText("................................................", 24, false, "center", 0);
-  addText(settings.signerName || "", 22, false, "center", 0);
-  addText(settings.signerTitle || "", 21, false, "center", 8);
-  addRule();
-  addText("Powered by TNBJO", 18, false, "center", 0);
+  const queueRule = (atY, gap = 8, x1 = margin, x2 = PRINT_WIDTH - margin, weight = 1.5) => {
+    operations.push({ type:"rule", y:atY, x1, x2, weight });
+    return atY + gap;
+  };
 
-  let totalHeight = 18;
-  for (const block of blocks) {
-    if (block.type === "text") {
-      context.font = fontSpec(block.size, block.bold);
-      block.lines = splitThaiLines(context, block.text, maxWidth);
-      block.lineHeight = Math.ceil(block.size * 1.18);
-      block.height = block.lines.length * block.lineHeight + block.gapAfter;
-    } else if (block.type === "image") {
-      block.height = block.height + block.gapAfter;
-    } else {
-      block.height = 16 + block.gapAfter;
-    }
-    totalHeight += block.height;
+  const garuda = settings.garudaEnabled ? await getGarudaImage() : null;
+  if (garuda) {
+    const targetWidth = 94;
+    const ratio = garuda.naturalWidth / Math.max(1, garuda.naturalHeight);
+    const imageWidth = Math.min(targetWidth, ratio * 96);
+    const imageHeight = imageWidth / Math.max(0.01, ratio);
+    const imageY = y;
+    operations.push({ type:"image", image:garuda, x:margin, y:imageY, width:imageWidth, height:imageHeight });
+    const headerX = margin + imageWidth + 12;
+    const headerWidth = PRINT_WIDTH - margin - headerX;
+    let headerY = y + 1;
+    headerY = queueText(settings.organizationName, headerY, 27, true, "left", headerX, headerWidth, 1);
+    headerY = queueText(settings.organizationUnit, headerY, 21, false, "left", headerX, headerWidth, 0);
+    headerY = queueText(settings.organizationAddress, headerY, 18, false, "left", headerX, headerWidth, 0);
+    y = Math.max(imageY + imageHeight, headerY) + 10;
+  } else {
+    y = queueText(settings.organizationName, y, 30, true, "center", margin, contentWidth, 1);
+    y = queueText(settings.organizationUnit, y, 22, false, "center", margin, contentWidth, 1);
+    y = queueText(settings.organizationAddress, y, 19, false, "center", margin, contentWidth, 8);
   }
-  canvas.height = Math.max(100, totalHeight + 18);
 
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#000";
-  context.textBaseline = "top";
-  let y = 18;
-  for (const block of blocks) {
-    if (block.type === "image") {
-      const x = (PRINT_WIDTH - block.width) / 2;
-      context.drawImage(block.image, x, y, block.width, block.height - block.gapAfter);
-    } else if (block.type === "rule") {
-      context.strokeStyle = "#111";
-      context.lineWidth = 2;
-      context.beginPath();
-      context.moveTo(18, y + 5);
-      context.lineTo(PRINT_WIDTH - 18, y + 5);
-      context.stroke();
-    } else {
-      context.font = fontSpec(block.size, block.bold);
-      context.textAlign = block.align;
-      const x = block.align === "center" ? PRINT_WIDTH / 2 : block.align === "right" ? PRINT_WIDTH - 18 : 18;
-      for (const line of block.lines) {
-        context.fillText(line, x, y, maxWidth);
-        y += block.lineHeight;
+  y = queueRule(y, 10, margin, PRINT_WIDTH - margin, 2);
+  y = queueText("ใบสั่งจ่ายเงิน", y, 36, true, "center", margin, contentWidth, 4);
+  if (payment.status === "cancelled") {
+    y = queueText("ยกเลิกเอกสาร", y, 30, true, "center", margin, contentWidth, 5);
+  }
+
+  const metaGap = 12;
+  const metaWidth = (contentWidth - metaGap) / 2;
+  let metaBottom = y;
+  metaBottom = Math.max(metaBottom, queueText("เลขที่เอกสาร: " + payment.document_no, y, 21, true, "left", margin, metaWidth, 0));
+  metaBottom = Math.max(metaBottom, queueText("วันที่: " + thaiDate(payment.document_date), y, 21, false, "left", margin + metaWidth + metaGap, metaWidth, 0));
+  y = metaBottom + 3;
+  y = queueRule(y, 8, margin, PRINT_WIDTH - margin, 1.5);
+
+  y = queueText("ผู้รับเงิน", y, 21, true, "left", margin, contentWidth, 0);
+  y = queueText(payment.payee_name, y, 27, true, "left", margin, contentWidth, 2);
+  if (payment.payee_tax_id) y = queueText("เลขประจำตัวผู้เสียภาษี: " + payment.payee_tax_id, y, 20, false, "left", margin, contentWidth, 3);
+  y = queueText("รายละเอียด / วัตถุประสงค์", y, 21, true, "left", margin, contentWidth, 0);
+  y = queueText(payment.purpose, y, 22, false, "left", margin, contentWidth, 3);
+  if (payment.source_document_no) y = queueText("เอกสารอ้างอิง: " + payment.source_document_no, y, 20, false, "left", margin, contentWidth, 1);
+  if (payment.budget_code) y = queueText("รหัสงบประมาณ: " + payment.budget_code, y, 20, false, "left", margin, contentWidth, 1);
+
+  y = queueRule(y + 2, 8, margin, PRINT_WIDTH - margin, 1.8);
+  y = queueText("จำนวนเงิน", y, 22, true, "center", margin, contentWidth, 0);
+  y = queueText(money(payment.amount_satang) + " บาท", y, 36, true, "center", margin, contentWidth, 0);
+  y = queueText("(" + thaiMoneyText(payment.amount_satang) + ")", y, 22, true, "center", margin, contentWidth, 2);
+  y = queueRule(y, 7, margin, PRINT_WIDTH - margin, 1.5);
+
+  y = queueText("วิธีการจ่าย: " + ({ cheque:"เช็ค", transfer:"โอนเงิน", cash:"เงินสด" })[payment.payment_method], y, 21, false, "left", margin, contentWidth, 2);
+  if (payment.note) y = queueText("หมายเหตุ: " + payment.note, y, 20, false, "left", margin, contentWidth, 2);
+  if (payment.status === "cancelled" && payment.cancel_reason) y = queueText("เหตุผลยกเลิก: " + payment.cancel_reason, y, 20, true, "left", margin, contentWidth, 3);
+
+  const queueSignature = (title, name, position) => {
+    y += 7;
+    y = queueText(title, y, 22, true, "center", margin, contentWidth, 0);
+    const lineY = y + 88;
+    operations.push({ type:"signature-line", x1:76, x2:PRINT_WIDTH - 76, y:lineY });
+    y = lineY + 5;
+    y = queueText("(" + String(name || "").trim() + ")", y, 21, false, "center", margin, contentWidth, 0);
+    if (position) y = queueText(position, y, 19, false, "center", margin, contentWidth, 0);
+    y = queueText("วันที่ ................................", y, 18, false, "center", margin, contentWidth, 2);
+  };
+
+  y = queueRule(y + 2, 8, margin, PRINT_WIDTH - margin, 1.5);
+  queueSignature("ผู้จัดทำ", payment.created_by_name, "");
+  queueSignature("ผู้มีอำนาจลงนาม", settings.signerName, settings.signerTitle);
+  y = queueRule(y + 3, 5, margin, PRINT_WIDTH - margin, 1.3);
+  y = queueText("เอกสารที่จัดทำผ่านระบบ TNBJO", y, 17, false, "center", margin, contentWidth, 0);
+
+  canvas.height = Math.max(160, y + 18);
+  const output = canvas.getContext("2d");
+  output.fillStyle = "#fff";
+  output.fillRect(0, 0, canvas.width, canvas.height);
+  output.fillStyle = "#000";
+  output.strokeStyle = "#000";
+  output.textBaseline = "top";
+  output.imageSmoothingEnabled = true;
+  output.imageSmoothingQuality = "high";
+
+  for (const operation of operations) {
+    if (operation.type === "image") {
+      const imageCanvas = document.createElement("canvas");
+      imageCanvas.width = Math.max(1, Math.round(operation.width));
+      imageCanvas.height = Math.max(1, Math.round(operation.height));
+      const imageContext = imageCanvas.getContext("2d", { willReadFrequently:true });
+      imageContext.fillStyle = "#fff";
+      imageContext.fillRect(0,0,imageCanvas.width,imageCanvas.height);
+      imageContext.drawImage(operation.image,0,0,imageCanvas.width,imageCanvas.height);
+      const pixels=imageContext.getImageData(0,0,imageCanvas.width,imageCanvas.height);
+      for(let i=0;i<pixels.data.length;i+=4){
+        const alpha=pixels.data[i+3]/255;
+        const red=pixels.data[i]*alpha+255*(1-alpha);
+        const green=pixels.data[i+1]*alpha+255*(1-alpha);
+        const blue=pixels.data[i+2]*alpha+255*(1-alpha);
+        const luminance=.299*red+.587*green+.114*blue;
+        const value=luminance<188?0:255;
+        pixels.data[i]=value;pixels.data[i+1]=value;pixels.data[i+2]=value;pixels.data[i+3]=255;
       }
+      imageContext.putImageData(pixels,0,0);
+      output.drawImage(imageCanvas,operation.x,operation.y,operation.width,operation.height);
+    } else if (operation.type === "rule") {
+      output.lineWidth=operation.weight;
+      output.beginPath();output.moveTo(operation.x1,operation.y);output.lineTo(operation.x2,operation.y);output.stroke();
+    } else if (operation.type === "signature-line") {
+      output.lineWidth=1.8;
+      output.beginPath();output.moveTo(operation.x1,operation.y);output.lineTo(operation.x2,operation.y);output.stroke();
+    } else {
+      output.font=fontSpec(operation.size,operation.bold);
+      output.textAlign=operation.align;
+      const x=operation.align==="center"?(operation.x+operation.maxWidth/2):operation.align==="right"?(operation.x+operation.maxWidth):operation.x;
+      let textY=operation.y;
+      for(const line of operation.lines){output.fillText(line,x,textY,operation.maxWidth);textY+=operation.lineHeight;}
     }
-    y += block.gapAfter;
   }
   return canvas;
 }
