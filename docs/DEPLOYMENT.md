@@ -89,7 +89,7 @@ Both migrations have already been applied to the TNBJO D1 database. The d1_migra
 
 ## Phase 2 workflow setup
 
-After the admin account is available, use the จัดการผู้ใช้งาน menu to create at least one reviewer account and one finance account. New payment orders require reviewer step 1 and admin final approval. Without an active reviewer account, newly created documents will remain in the review queue.
+After the admin account is available, use the จัดการผู้ใช้งาน menu to create at least one reviewer account and one finance account. New payment orders require reviewer step 1 and admin final approval. Without an active reviewer account, newly created documents will remain in the review queue. Existing Phase 1 documents have approval status not_required; open an old document as admin/finance and use the Submit for approval action when it should be processed under the new workflow.
 
 ## First physical print
 
