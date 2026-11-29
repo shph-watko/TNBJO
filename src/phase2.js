@@ -171,7 +171,7 @@ function downloadReportCsv(){
   ]);
   const cell=(v)=>{
     const text=String(v??"");
-    const safe=/^[=+@\\-\\t\\r]/.test(text)?"'"+text:text;
+    const safe=/^\\s*[=+@-]/.test(text)?"'"+text:text;
     return '"'+safe.replace(/"/g,'""')+'"';
   };
   const csv="\uFEFF"+[headers,...rows].map(row=>row.map(cell).join(",")).join("\r\n");
