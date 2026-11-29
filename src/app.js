@@ -77,7 +77,8 @@ function statusLabel(value) {
 }
 
 function pageFromHash() {
-  const parts = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
+  const route = (location.hash.replace(/^#\/?/, "") || "dashboard").split("?")[0];
+  const parts = route.split("/");
   return { page: parts[0], id: parts[1] || null };
 }
 
@@ -449,16 +450,21 @@ function renderSetup() {
 }
 
 async function openPrint(id, paper) {
+  const popup = window.open("about:blank", "_blank");
+  if (!popup) {
+    await notify("เบราว์เซอร์ปิดกั้นหน้าพิมพ์", "อนุญาตให้เว็บไซต์เปิดหน้าต่างใหม่ แล้วลองอีกครั้ง", "warning");
+    return;
+  }
   try {
     const settingsResponse = await api("/api/settings");
     if (!settingsResponse.settings.organizationName) {
+      popup.close();
       await notify("กรุณาตั้งค่าหน่วยงานก่อนพิมพ์", "ไปที่เมนูตั้งค่าระบบและระบุชื่อหน่วยงาน", "warning");
       return;
     }
-    const target = "/?print=" + encodeURIComponent(id) + "&paper=" + encodeURIComponent(paper);
-    const popup = window.open(target, "_blank");
-    if (!popup) await notify("เบราว์เซอร์ปิดกั้นหน้าพิมพ์", "อนุญาตให้เว็บไซต์เปิดหน้าต่างใหม่ แล้วลองอีกครั้ง", "warning");
+    popup.location.href = "/?print=" + encodeURIComponent(id) + "&paper=" + encodeURIComponent(paper);
   } catch (error) {
+    popup.close();
     await notify("เปิดหน้าพิมพ์ไม่ได้", error.message, "error");
   }
 }
