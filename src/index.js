@@ -51,15 +51,18 @@ function constantTimeEqual(left, right) {
   return difference === 0;
 }
 
+// Cloudflare Workers Web Crypto supports PBKDF2 iteration counts up to 100,000.
+const PBKDF2_ITERATIONS = 100000;
+
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations: 210000 },
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS },
     key,
     256
   );
-  return "pbkdf2$210000$" + base64Url(salt) + "$" + base64Url(new Uint8Array(bits));
+  return "pbkdf2$" + PBKDF2_ITERATIONS + "$" + base64Url(salt) + "$" + base64Url(new Uint8Array(bits));
 }
 
 async function verifyPassword(password, stored) {
@@ -67,7 +70,7 @@ async function verifyPassword(password, stored) {
     const parts = stored.split("$");
     if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
     const iterations = Number(parts[1]);
-    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 1000000) return false;
+    if (!Number.isInteger(iterations) || iterations < PBKDF2_ITERATIONS || iterations > PBKDF2_ITERATIONS) return false;
     const salt = fromBase64Url(parts[2]);
     const expected = fromBase64Url(parts[3]);
     const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
