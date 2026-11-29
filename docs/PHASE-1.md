@@ -83,6 +83,15 @@ A third-party MIT SDK has a JP80H-UB profile using the candidate UUIDs listed ab
 
 An 80 mm receipt printer cannot output a full-size bank cheque. A landscape preview does not change its physical print width.
 
+## Current Cloudflare deployment status
+
+- Worker `tnbjo` is deployed to `https://tnbjo.hr-phonixcenter.workers.dev`.
+- D1 binding `DB` targets `tnbjo-db`.
+- R2 binding `DOCS` targets `tnbjo-documents`.
+- Secret binding `SETUP_SECRET` is present; its value is intentionally not recorded in the repository.
+- The `workers.dev` subdomain is enabled and Preview URLs are disabled.
+- Deployment metadata and bindings have been confirmed through the Cloudflare API. HTTP rendering was not independently tested from the execution environment.
+
 ## Before first production use
 
 1. Install dependencies with Node.js >=22.18.
