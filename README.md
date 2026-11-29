@@ -1,71 +1,88 @@
 # TNBJO — ระบบบริหารการจ่ายเงินและเอกสารการเงิน
 
-เว็บแอป (ไม่ใช่แอป Android) สำหรับจัดทำใบสั่งจ่าย ทะเบียนเช็ค เอกสารการเงิน การอนุมัติ และการพิมพ์ผ่านเครื่องพิมพ์ความร้อน 80 มม. บน Android Chrome
+เว็บแอปภาษาไทยสำหรับ Android และคอมพิวเตอร์ ไม่ใช่ native Android application
 
-## เป้าหมายระยะแรก
+## Phase 1 ที่มีใน Repository
 
-- Responsive web app โดยเน้น Android phone
-- ภาษาไทยและฟอนต์ TH Sarabun PSK (ต้องจัดเตรียมไฟล์ฟอนต์ที่มีสิทธิ์ใช้งาน)
-- ธีมทางการร่วมสมัย: navy, ivory, champagne gold
-- Font Awesome icons และ SweetAlert2
-- Cloudflare Workers + D1; R2 สำหรับไฟล์แนบเมื่อเปิดใช้
-- GitHub เป็นแหล่งเก็บซอร์สโค้ด
-- แยก print adapter เพื่อรองรับการตรวจสอบ Bluetooth printer จริง
+- Dashboard ที่อ่านยอดจริงจาก Cloudflare D1 (ไม่มี seed records)
+- บัญชีผู้ดูแลระบบคนแรก สร้างครั้งเดียวด้วย SETUP_SECRET
+- Login/logout และ session cookie แบบ HttpOnly, Secure, SameSite=Strict
+- สร้างใบสั่งจ่ายด้วยเลขที่เอกสารจาก sequence ใน D1 (เลขไม่ถูกนำกลับมาใช้)
+- ทะเบียนใบสั่งจ่าย ค้นหาจากเลขที่ ชื่อผู้รับเงิน และวัตถุประสงค์
+- รายละเอียดเอกสารและการยกเลิกโดยผู้ดูแลพร้อมเหตุผลและ audit log
+- ตั้งค่าหน่วยงานและผู้มีอำนาจลงนาม
+- อัปโหลดไฟล์ตราครุฑ PNG ไปยัง R2 แบบ private และเปิดใช้ในเอกสารหลังอัปโหลด
+- พิมพ์เอกสารจริงผ่านหน้าพิมพ์ของเบราว์เซอร์: ใบสั่งจ่าย 80 มม. (พื้นที่พิมพ์ 72 มม.) และ A4
+- หน้าทดสอบเครื่องพิมพ์เรียก print dialog จริง ไม่มีข้อมูลธุรกรรมตัวอย่าง
+- หน้าศูนย์เครื่องพิมพ์แสดงสเปก JP80 และแยกข้อจำกัด Bluetooth ไว้ชัดเจน
 
-## ข้อจำกัดการพิมพ์ที่ต้องทดสอบกับอุปกรณ์จริง
+## สิ่งที่ยังไม่ใช่ Phase 1
 
-Web Bluetooth บน Chrome ใช้ GATT / BLE ไม่ใช่ Bluetooth Classic SPP ทั่วไป ดังนั้นต้องตรวจรุ่นเครื่องพิมพ์และโปรไฟล์ Bluetooth ก่อนยืนยันการพิมพ์จากเว็บโดยตรง หากเครื่องรองรับเฉพาะ SPP จะต้องใช้แนวทางอื่นที่ไม่ใช่ browser Bluetooth โดยตรง
+- ยังไม่มีทะเบียนเช็คเต็มรูปแบบ เลขที่เช็คหรือการพิมพ์เช็คธนาคารจริง
+- ยังไม่มีอนุมัติหลายระดับ การจัดการผู้ใช้หลายคน รายงานส่งออก หรือการแนบใบเสร็จ/ใบแจ้งหนี้
+- ยังไม่เปิดใช้งานการส่ง ESC/POS bytes ผ่าน Bluetooth ตรงจากเว็บไซต์ และยังไม่สั่ง cutter command โดยตรง
+- การบันทึก print request เป็น audit การเรียกหน้าพิมพ์ ไม่ใช่การยืนยันว่าเครื่องพิมพ์พิมพ์กระดาษสำเร็จ
+- ยังไม่ได้ deploy หรือทดสอบกับบัญชี Cloudflare และเครื่อง JP80 จริง
 
-กระดาษ 80 มม. ใช้สำหรับใบจ่าย/ใบสำคัญแบบย่อ ไม่ใช่เช็คธนาคารเต็มขนาด เช็คจริงต้องพิมพ์บนแบบฟอร์มและเครื่องพิมพ์ที่ตรงตามข้อกำหนดของธนาคาร
+## สแต็ก
 
-ตราครุฑเป็นตัวเลือกการตั้งค่า ต้องใช้ไฟล์ภาพที่หน่วยงานมีสิทธิ์ใช้งานและมีการอนุมัติการใช้ตราอย่างถูกต้อง ห้ามนำภาพตัวอย่างไปใช้แทนตราทางการโดยไม่ตรวจสอบ
+- Vite + Cloudflare Vite plugin v2 beta และ cf CLI
+- Cloudflare Workers + Static Assets
+- Cloudflare D1 สำหรับข้อมูลธุรกรรม
+- Cloudflare R2 สำหรับไฟล์ตราสัญลักษณ์/เอกสาร
+- Font Awesome 6, SweetAlert2
+- TH Sarabun PSK โดยต้องวางไฟล์ฟอนต์ที่ได้รับอนุญาตไว้ที่ public/fonts/THSarabunPSK.woff2; หากไม่มีไฟล์จะ fallback ไปยัง Sarabun จาก Google Fonts / ฟอนต์ระบบ
 
-## เมนูหลัก
+## เริ่มพัฒนาในเครื่อง
 
-1. ภาพรวมระบบ
-2. ระบบจัดการจ่ายเงิน
-3. ทะเบียนเอกสาร
-4. ตรวจสอบและอนุมัติ
-5. ข้อมูลทะเบียน
-6. รายงานและสรุปผล
-7. ศูนย์จัดการเครื่องพิมพ์
-8. ตั้งค่าระบบ
-9. ความปลอดภัยและประวัติการใช้งาน
+ต้องใช้ Node.js 22.18 หรือใหม่กว่า และ npm
 
-## แผนพัฒนา
+1. Clone repository และติดตั้ง dependencies:
+   npm install
+2. คัดลอก .dev.vars.example เป็น .dev.vars แล้วเปลี่ยน SETUP_SECRET เป็นค่าสุ่มยาวที่เก็บเป็นความลับ
+3. รัน migration กับ local D1:
+   cf d1 migrations apply <LOCAL_DATABASE_ID> --dir migrations --local
+   Local database ID ต้องมาจาก D1 binding/config ที่ cf สร้างสำหรับ local development; ห้ามนำ production data มาใช้กับ local
+4. รัน:
+   npm run dev
 
-### Phase 1 — Foundation
-- UI shell และ dashboard
-- Navigation สำหรับมือถือ
-- ตัวอย่างหน้าสร้างใบสั่งจ่าย
-- Print preview 80 มม. และ A4
-- README และเอกสารสถาปัตยกรรม
+## Deploy ไป Cloudflare
 
-### Phase 2 — Data & workflow
-- Schema D1 และ migrations
-- Authentication / role-based access
-- Pay order, payment voucher, payee, cheque register
-- Approval workflow และ audit trail
+1. ติดตั้ง Node.js 22.18+ และ cf CLI แล้วเข้าสู่ระบบด้วย cf auth login
+2. ติดตั้ง dependencies และ build:
+   npm install
+   npm run build
+3. สร้าง bucket ชื่อ tnbjo-documents ใน Cloudflare R2 ก่อน deploy (R2 binding ต้องชี้ไป bucket ที่มีอยู่แล้ว)
+4. สร้าง/ผูก D1 database ชื่อ tnbjo-db ตาม config แล้วนำ Database ID มาใช้กับคำสั่ง migrations
+5. ตั้ง Worker secret ชื่อ SETUP_SECRET ใน Cloudflare; ห้ามใช้ค่าตัวอย่างใน .dev.vars.example
+6. Deploy ด้วย npm run deploy
+7. Apply migration กับ D1 database ID จริง:
+   cf d1 migrations apply <DATABASE_ID> --dir migrations
+8. เปิด URL ของ Worker ผ่าน HTTPS แล้วใช้หน้าเริ่มต้นสร้างผู้ดูแลระบบบัญชีแรก
 
-### Phase 3 — Printing
-- ตรวจสอบ BLE/GATT ของรุ่นเครื่องจริง
-- ESC/POS adapter และทดสอบภาษาไทย
-- ตัดกระดาษเมื่ออุปกรณ์รองรับ
-- บันทึกประวัติการพิมพ์และพิมพ์สำเนา
+คำสั่ง cf ใช้ resource IDs กับคำสั่งจัดการ D1/migrations ตามคู่มือ Cloudflare; ตรวจรายละเอียดคำสั่งใน CLI รุ่นที่ติดตั้งก่อนรันจริง
 
-### Phase 4 — Operations
-- รายงาน Excel/PDF
-- R2 attachments
-- Backup / restore และ security review
+## การพิมพ์ JP80
+
+สเปกจากภาพสินค้า: JP80, ESC/POS, Bluetooth/USB, กระดาษม้วน 79.5±0.5 มม., print width 72 มม., 512 dots/line, 160 มม./วินาที, auto cutter ตามที่ผู้ขายระบุ
+
+เว็บไซต์ Phase 1 ใช้ print dialog จริงของ Android Chrome/ระบบพิมพ์ Android ไม่ได้สร้างภาพสถานะการพิมพ์ปลอม อย่างไรก็ตามข้อมูลสินค้าไม่ได้ระบุ Bluetooth profile ว่าเป็น BLE GATT หรือ Classic SPP และไม่มี Service/Characteristic UUID จึงยังยืนยัน direct browser Bluetooth printing หรือสั่งตัดกระดาษจากเว็บไม่ได้
+
+Web Bluetooth บน Chrome ทำงานกับ BLE GATT; หาก JP80 ใช้ Classic Bluetooth SPP อย่างเดียว จะต้องมีบริการ/ตัวกลางอื่นหรือแนวทางที่ผู้ผลิตรองรับ ไม่สามารถถือว่า Android support = browser Web Bluetooth support ได้
+
+กระดาษ 80 มม. เหมาะกับใบสั่งจ่ายย่อ/ใบเสร็จ ไม่สามารถพิมพ์เช็คธนาคารเต็มขนาดได้ การหมุนแนวนอนในหน้าจอไม่เพิ่มความกว้างหัวพิมพ์
+
+## เอกสารเพิ่มเติม
+
+- docs/ARCHITECTURE.md
+- docs/PRINTER-COMPATIBILITY.md
+- docs/PHASE-1.md
 
 ## ความปลอดภัยและความถูกต้อง
 
-- ห้ามเก็บ API keys หรือ secrets ไว้ใน repository
+- ห้าม commit secrets, credentials, passwords, bank data หรือข้อมูลส่วนบุคคลจริง
 - ใช้ parameterized SQL และตรวจสิทธิ์ทุก API
-- เอกสารที่อนุมัติแล้วต้องมีการควบคุมการแก้ไขและยกเลิก
-- การออกเช็คเป็นการบันทึก/จัดทำข้อมูล ไม่ถือเป็นการออกเช็คธนาคารที่มีผลจริงจนกว่าจะใช้แบบฟอร์มธนาคารและผู้มีอำนาจลงนาม
-- ข้อมูลในภาพตัวอย่าง UI เป็นข้อมูลจำลองเท่านั้น
-
-## สถานะ
-
-โครงการเริ่มต้นจาก repository ว่างบน branch `main` วันที่ 2026-11-29
+- เอกสารที่ออกแล้วไม่สามารถแก้ไขหรือลบจาก UI; ยกเลิกพร้อมเหตุผลและเก็บ audit record
+- issued หมายถึงออกเอกสารใน TNBJO ไม่ใช่สถานะชำระเงินจริง
+- เช็คที่เลือกเป็นวิธีชำระเงินใน Phase 1 เป็นเพียงข้อมูลบนใบสั่งจ่าย ไม่ใช่เช็คธนาคารจริง
+- การใช้ตราครุฑต้องใช้ไฟล์ที่หน่วยงานมีสิทธิ์และได้รับอนุญาต
