@@ -712,7 +712,7 @@ async function handleSubmit(event) {
   }
 }
 
-function numberThaiUnderMillion(value) {
+function numberThaiUnderMillion(value, forceEd = false) {
   const digits = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
   const places = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
   const text = String(Math.floor(value));
@@ -726,7 +726,7 @@ function numberThaiUnderMillion(value) {
       else if (digit === 2) output += "ยี่สิบ";
       else output += digits[digit] + "สิบ";
     } else if (place === 0) {
-      if (digit === 1 && value > 1) output += "เอ็ด";
+      if (digit === 1 && (value > 1 || forceEd)) output += "เอ็ด";
       else output += digits[digit];
     } else {
       output += digits[digit] + places[place];
@@ -735,14 +735,13 @@ function numberThaiUnderMillion(value) {
   return output;
 }
 
-function numberThai(value) {
+function numberThai(value, forceEd = false) {
   const n = Math.floor(value);
-  if (n < 1000000) return numberThaiUnderMillion(n);
+  if (n < 1000000) return numberThaiUnderMillion(n, forceEd);
   const million = Math.floor(n / 1000000);
   const remainder = n % 1000000;
-  return numberThai(million) + "ล้าน" + (remainder ? numberThai(remainder) : "");
+  return numberThai(million) + "ล้าน" + (remainder ? numberThai(remainder, true) : "");
 }
-
 function bahtText(satangValue) {
   const satang = Number(satangValue || 0);
   const baht = Math.floor(satang / 100);
