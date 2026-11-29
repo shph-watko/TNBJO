@@ -316,6 +316,7 @@ async function renderPaymentDetail(id) {
           <button class="button button-outline" data-action="print" data-id="${esc(p.id)}" data-paper="A4"><i class="fa-solid fa-file-pdf"></i> พิมพ์ A4</button>
           <button class="button button-primary" data-action="print" data-id="${esc(p.id)}" data-paper="80mm"><i class="fa-solid fa-print"></i> พิมพ์ผ่าน Chrome</button>
           <button class="button button-gold" data-action="print-ble" data-id="${esc(p.id)}" ${state.printer?.isConnected() ? "" : "disabled"}><i class="fa-brands fa-bluetooth-b"></i> Bluetooth JP80</button>
+          ${p.status === "issued" && p.approval_status === "not_required" && ["admin","finance"].includes(state.user?.role) ? '<button class="button button-outline" data-action="submit-approval" data-id="' + esc(p.id) + '"><i class="fa-solid fa-stamp"></i> ส่งเข้ากระบวนการอนุมัติ</button>' : ""}
           ${p.status === "issued" && state.user?.role === "admin" ? '<button class="button button-danger" data-action="cancel" data-id="' + esc(p.id) + '"><i class="fa-solid fa-ban"></i> ยกเลิกเอกสาร</button>' : ""}
         </div>
       </div>
@@ -610,6 +611,26 @@ async function openPrint(id, paper) {
   }
 }
 
+async function submitLegacyPaymentForApproval(id) {
+  const answer=await Swal.fire({
+    title:"ส่งเอกสารเข้ากระบวนการอนุมัติ",
+    text:"เอกสารเดิมจาก Phase 1 จะถูกส่งไปยังผู้ตรวจสอบก่อน และเข้าสู่ขั้นอนุมัติขั้นสุดท้ายหลังผ่านการตรวจสอบ",
+    icon:"question",
+    showCancelButton:true,
+    confirmButtonText:"ส่งเข้าคิวตรวจสอบ",
+    cancelButtonText:"กลับ",
+    confirmButtonColor:"#142a45"
+  });
+  if(!answer.isConfirmed)return;
+  try {
+    await api("/api/payments/"+encodeURIComponent(id)+"/submit-approval",{method:"POST",body:"{}"});
+    await notify("ส่งเอกสารเข้าคิวแล้ว","สถานะการอนุมัติเปลี่ยนเป็นรอตรวจสอบ","success");
+    await renderPage();
+  } catch(error) {
+    await notify("ส่งเอกสารไม่สำเร็จ",error.message,"error");
+  }
+}
+
 async function cancelPayment(id) {
   const answer = await Swal.fire({
     title: "ยืนยันการยกเลิกเอกสาร",
@@ -681,6 +702,8 @@ function handleClick(event) {
     disconnectBlePrinter();
   } else if (action === "test-print-ble") {
     testPrintBluetooth();
+  } else if (action === "submit-approval") {
+    submitLegacyPaymentForApproval(actionElement.dataset.id);
   } else if (action === "cancel") {
     cancelPayment(actionElement.dataset.id);
   } else if (action === "test-print") {
