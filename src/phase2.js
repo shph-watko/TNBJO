@@ -69,7 +69,7 @@ async function renderApprovals(root,user){
   const rows=data.approvals||[];
   const nextLabel=user.role==="reviewer"?"ตรวจสอบเอกสารและความครบถ้วน":"พิจารณาอนุมัติขั้นสุดท้าย";
   root.innerHTML=pageHeading("ตรวจสอบและอนุมัติ","ขั้นตอนปัจจุบัน: "+nextLabel,
-    '<span class="status status-pending">'+rows.length.toLocaleString("th-TH")+" รายการรอดำเนินการ</span>')+
+    '<span class="status status-pending">'+rows.length.toLocaleString("th-TH")+' รายการรอดำเนินการ</span>')+
     '<section class="panel"><div class="panel-head"><h2>รายการรออนุมัติ</h2><span class="small muted">ผู้จัดทำไม่สามารถตรวจสอบเอกสารของตนเองในขั้นแรก</span></div>'+
     (rows.length?'<div class="data-table-wrap"><table><thead><tr><th>เลขที่ / วันที่</th><th>ผู้รับเงิน</th><th>รายละเอียด</th><th>จำนวนเงิน</th><th>ขั้นตอน</th><th>ดำเนินการ</th></tr></thead><tbody>'+
       rows.map(row=>'<tr><td><a class="doc-number" href="#/payment/'+encodeURIComponent(row.payment_id)+'">'+esc(row.document_no)+'</a><div class="small muted">'+esc(thaiDate(row.document_date))+'</div></td><td>'+esc(row.payee_name)+'</td><td>'+esc(row.purpose)+'</td><td class="text-right">'+money(row.amount_satang)+' บาท</td><td>'+esc(row.step_name)+'</td><td><div class="action-row"><button class="button button-primary button-small" data-action="approval-approve" data-id="'+esc(row.approval_id)+'"><i class="fa-solid fa-check"></i> อนุมัติ</button><button class="button button-danger button-small" data-action="approval-reject" data-id="'+esc(row.approval_id)+'"><i class="fa-solid fa-xmark"></i> ไม่อนุมัติ</button></div></td></tr>').join("")+
@@ -96,7 +96,7 @@ async function renderCheques(root){
       '<div class="field full"><button class="button button-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> บันทึกทะเบียนเช็ค</button></div>'+
     '</form>':emptyState("ยังไม่มีใบสั่งจ่ายแบบเช็คที่อนุมัติ","เมื่อเอกสารเลือกวิธีชำระเงินเป็นเช็คและผ่านการอนุมัติ จะสามารถลงทะเบียนเลขที่เช็คได้"))+
     '</div></section>'+
-    '<section class="panel"><div class="panel-head"><h2>ทะเบียนเช็คทั้งหมด</h2><span class="small muted">'+cheques.length.toLocaleString("th-TH")+" รายการ</span></div>'+
+    '<section class="panel"><div class="panel-head"><h2>ทะเบียนเช็คทั้งหมด</h2><span class="small muted">'+cheques.length.toLocaleString("th-TH")+' รายการ</span></div>'+
     (cheques.length?'<div class="data-table-wrap"><table><thead><tr><th>เลขที่เช็ค</th><th>ธนาคาร / สาขา</th><th>เลขที่ใบสั่งจ่าย</th><th>วันที่เช็ค</th><th>จำนวนเงิน</th><th>สถานะ</th><th>ดำเนินการ</th></tr></thead><tbody>'+
      cheques.map(c=>{
        let actions="";
@@ -152,7 +152,7 @@ async function renderUsers(root){
     '<div class="field"><label for="newUserRole">บทบาท</label><select class="control" id="newUserRole" name="role"><option value="finance">เจ้าหน้าที่การเงิน</option><option value="reviewer">ผู้ตรวจสอบ</option><option value="viewer">ผู้ดูรายงาน</option></select></div>'+
     '<div class="field full"><button class="button button-primary" type="submit"><i class="fa-solid fa-user-plus"></i> สร้างบัญชี</button></div></form>'+
     '<div class="notice info" style="margin-top:14px"><i class="fa-solid fa-lock"></i><div>รหัสผ่านจะถูกแฮชก่อนจัดเก็บ ไม่สามารถเปิดดูรหัสผ่านเดิมได้ ผู้ใช้สามารถเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านที่ผู้ดูแลกำหนด</div></div></div></section>'+
-    '<section class="panel"><div class="panel-head"><h2>บัญชีผู้ใช้งาน</h2><span class="small muted">'+users.length.toLocaleString("th-TH")+" บัญชี</span></div>'+
+    '<section class="panel"><div class="panel-head"><h2>บัญชีผู้ใช้งาน</h2><span class="small muted">'+users.length.toLocaleString("th-TH")+' บัญชี</span></div>'+
     (users.length?'<div class="data-table-wrap"><table><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อที่แสดง</th><th>บทบาท</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>'+
       users.map(u=>'<tr><td><strong>'+esc(u.username)+'</strong></td><td>'+esc(u.display_name)+'</td><td><select class="control user-role-select" id="role-'+esc(u.id)+'" '+(u.role==="admin"?"disabled":"")+'><option value="finance" '+(u.role==="finance"?"selected":"")+'>การเงิน</option><option value="reviewer" '+(u.role==="reviewer"?"selected":"")+'>ผู้ตรวจสอบ</option><option value="viewer" '+(u.role==="viewer"?"selected":"")+'>ผู้ดูรายงาน</option>'+(u.role==="admin"?'<option value="admin" selected>ผู้ดูแลระบบ</option>':"")+'</select></td><td>'+(u.is_active?'<span class="status status-issued">ใช้งาน</span>':'<span class="status status-cancelled">ปิดใช้งาน</span>')+'</td><td><div class="action-row"><button class="button button-outline button-small" data-action="user-save" data-id="'+esc(u.id)+'" '+(u.role==="admin"?"disabled":"")+'>บันทึกสิทธิ์</button><button class="button button-outline button-small" data-action="user-toggle" data-id="'+esc(u.id)+'" data-active="'+(u.is_active?0:1)+'" '+(u.role==="admin"?"disabled":"")+'>'+(u.is_active?"ปิดใช้งาน":"เปิดใช้งาน")+'</button><button class="button button-gold button-small" data-action="user-reset" data-id="'+esc(u.id)+'">ตั้งรหัสผ่านใหม่</button></div></td></tr>').join("")+
     '</tbody></table></div>':emptyState("ยังไม่มีผู้ใช้งาน","บัญชีผู้ใช้ที่สร้างจะแสดงในทะเบียนนี้"))+
