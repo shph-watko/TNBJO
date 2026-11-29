@@ -493,7 +493,7 @@ async function printBluetoothPayment(id) {
     const settings = settingResult.settings;
     if (!settings.organizationName) throw new Error("กรุณาตั้งค่าชื่อหน่วยงานก่อนพิมพ์");
     const canvas = await buildPaymentCanvas(payment, settings);
-    await printer.printCanvas(canvas, { cut: true, threshold: 165 });
+    await printer.printCanvas(canvas, { cut: true, threshold: 185 });
     try {
       await api("/api/prints", {
         method: "POST",
@@ -518,7 +518,7 @@ async function testPrintBluetooth() {
   try {
     if (document.fonts?.ready) await document.fonts.ready;
     const canvas = buildTestCanvas();
-    await printer.printCanvas(canvas, { cut: true, threshold: 165 });
+    await printer.printCanvas(canvas, { cut: true, threshold: 185 });
     await notify("ส่งหน้าทดสอบผ่าน Bluetooth แล้ว", "ระบบส่งข้อมูลทดสอบและคำสั่งตัดกระดาษแล้ว กรุณาตรวจสอบผลจริงจากเครื่องพิมพ์", "success");
   } catch (error) {
     await notify("พิมพ์หน้าทดสอบไม่สำเร็จ", error.message, "error");
@@ -896,7 +896,7 @@ function paymentDocumentHtml(payment, settings, paper) {
 }
 
 async function bootPrint(id, paper) {
-  document.body.classList.add("print-mode");
+  document.body.classList.add("print-mode", paper === "A4" ? "print-paper-a4" : "print-paper-80mm");
   app.innerHTML = '<div class="loading">กำลังจัดเตรียมเอกสารสำหรับพิมพ์</div>';
   try {
     const [result, settingResult] = await Promise.all([
