@@ -240,6 +240,7 @@ textarea.control { min-height: 90px; resize: vertical; }
     margin-bottom:2mm;
   }
   .receipt-header.no-garuda { display:block; text-align:center; }
+  .receipt-header.no-garuda .receipt-org { text-align:center; }
   .receipt-logo { width:19mm; height:19mm; display:flex; align-items:flex-start; justify-content:flex-start; }
   .receipt-logo .garuda {
     display:block;
