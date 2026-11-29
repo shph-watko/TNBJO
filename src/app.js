@@ -1,5 +1,6 @@
+import { JP80BlePrinter, buildPaymentCanvas, buildTestCanvas } from "./printer.js";
 const app = document.getElementById("app");
-const state = { user: null, settings: null, currentPayment: null };
+const state = { user: null, settings: null, currentPayment: null, printer: null };
 const pageMeta = {
   dashboard: ["ภาพรวมระบบ", "สรุปข้อมูลจากเอกสารที่บันทึกในฐานข้อมูลจริง"],
   new: ["จัดทำใบสั่งจ่าย", "บันทึกข้อมูลเพื่อออกเลขที่เอกสาร"],
@@ -275,7 +276,8 @@ async function renderPaymentDetail(id) {
         ${p.payment_method === "cheque" ? '<div class="notice" style="margin-top:12px"><i class="fa-solid fa-money-check"></i><div>รายการนี้เลือกวิธีชำระเงินเป็นเช็ค แต่ยังไม่มีทะเบียนเช็คหรือเลขที่เช็คจริงใน Phase 1</div></div>' : ""}
         <div class="form-actions" style="padding:20px 0 0;background:transparent">
           <button class="button button-outline" data-action="print" data-id="${esc(p.id)}" data-paper="A4"><i class="fa-solid fa-file-pdf"></i> พิมพ์ A4</button>
-          <button class="button button-primary" data-action="print" data-id="${esc(p.id)}" data-paper="80mm"><i class="fa-solid fa-print"></i> พิมพ์ 80 มม.</button>
+          <button class="button button-primary" data-action="print" data-id="${esc(p.id)}" data-paper="80mm"><i class="fa-solid fa-print"></i> พิมพ์ผ่าน Chrome</button>
+          <button class="button button-gold" data-action="print-ble" data-id="${esc(p.id)}" ${state.printer?.isConnected() ? "" : "disabled"}><i class="fa-brands fa-bluetooth-b"></i> Bluetooth JP80</button>
           ${p.status === "issued" && state.user?.role === "admin" ? '<button class="button button-danger" data-action="cancel" data-id="' + esc(p.id) + '"><i class="fa-solid fa-ban"></i> ยกเลิกเอกสาร</button>' : ""}
         </div>
       </div>
@@ -336,55 +338,152 @@ async function renderSettings() {
 
 async function renderPrinter() {
   const content = $("#page-content");
-  const bleSupported = "bluetooth" in navigator;
-  let availabilityText = bleSupported ? "เบราว์เซอร์มี Web Bluetooth API" : "เบราว์เซอร์นี้ไม่มี Web Bluetooth API";
+  const bleSupported = Boolean(window.isSecureContext && "bluetooth" in navigator);
+  let availabilityText = bleSupported ? "Web Bluetooth API พร้อมให้เรียกใช้งาน" : "ต้องใช้ Chrome ที่รองรับ Web Bluetooth บน HTTPS";
   if (bleSupported && navigator.bluetooth.getAvailability) {
     try {
       const available = await navigator.bluetooth.getAvailability();
-      availabilityText = available ? "อุปกรณ์ Bluetooth พร้อมใช้งานในระบบ" : "ระบบยังไม่พบ Bluetooth ที่พร้อมใช้งาน";
+      availabilityText = available ? "Bluetooth ของอุปกรณ์พร้อมใช้งาน" : "Bluetooth ยังไม่พร้อมใช้งานในอุปกรณ์";
     } catch {
-      availabilityText = "ตรวจสอบความพร้อมใช้งาน Bluetooth ไม่สำเร็จ";
+      availabilityText = "เบราว์เซอร์ไม่สามารถตรวจสอบสถานะ Bluetooth ได้";
     }
   }
+  const connected = Boolean(state.printer?.isConnected());
+  const deviceName = connected ? (state.printer.device?.name || "อุปกรณ์ BLE") : "";
+  const lastError = state.printer?.lastError || "";
   content.innerHTML = `
-    ${pageHeading("ศูนย์จัดการเครื่องพิมพ์", "ข้อมูลรุ่น JP80 อ้างอิงจากรายละเอียดสินค้าที่ส่งมา")}
+    ${pageHeading("ศูนย์จัดการเครื่องพิมพ์", "เชื่อมต่อและส่งคำสั่ง ESC/POS ผ่าน Bluetooth จาก Android Chrome")}
     <section class="panel" style="margin-bottom:18px">
-      <div class="panel-head"><h2><i class="fa-solid fa-print" style="color:var(--gold)"></i> เครื่องพิมพ์ที่กำหนด</h2><span class="status status-issued">ข้อมูลรุ่นจากผู้ใช้</span></div>
+      <div class="panel-head"><h2><i class="fa-solid fa-print" style="color:var(--gold)"></i> เครื่องพิมพ์ที่กำหนด</h2><span class="status status-issued">JP80 · 80 มม.</span></div>
       <div class="panel-body">
         <div style="font-size:26px;font-weight:700;color:var(--navy)">JP80</div>
-        <div class="muted small" style="margin:3px 0 18px">เครื่องพิมพ์ความร้อนกระดาษม้วน 80 มม. · ESC/POS</div>
+        <div class="muted small" style="margin:3px 0 18px">เครื่องพิมพ์ความร้อน · ESC/POS · Bluetooth</div>
         <div class="printer-specs">
           <div class="printer-spec"><span>หน้ากว้างพิมพ์</span><strong>72 มม.</strong></div>
           <div class="printer-spec"><span>ความกว้างกระดาษ</span><strong>79.5 ± 0.5 มม.</strong></div>
           <div class="printer-spec"><span>ความเร็วพิมพ์</span><strong>160 มม./วินาที</strong></div>
           <div class="printer-spec"><span>ความละเอียด</span><strong>512 จุด/เส้น</strong></div>
-          <div class="printer-spec"><span>คำสั่งเครื่องพิมพ์</span><strong>ESC/POS</strong></div>
-          <div class="printer-spec"><span>ชุดตัดกระดาษ</span><strong>อัตโนมัติ (ตามสเปก)</strong></div>
-          <div class="printer-spec"><span>การเชื่อมต่อที่ระบุ</span><strong>Bluetooth / USB</strong></div>
-          <div class="printer-spec"><span>โปรไฟล์ Bluetooth</span><strong>ยังไม่ระบุ BLE / SPP</strong></div>
+          <div class="printer-spec"><span>คำสั่งเครื่องพิมพ์</span><strong>ESC/POS raster</strong></div>
+          <div class="printer-spec"><span>ชุดตัดกระดาษ</span><strong>ส่งคำสั่งตัดหลังส่งข้อมูล</strong></div>
         </div>
       </div>
     </section>
     <div class="settings-layout">
       <section class="panel">
-        <div class="panel-head"><h2>ทดสอบการพิมพ์ผ่าน Android Chrome</h2></div>
+        <div class="panel-head"><h2><i class="fa-brands fa-bluetooth-b"></i> การเชื่อมต่อ Bluetooth BLE</h2>
+          ${connected ? '<span class="status status-issued"><i class="fa-solid fa-circle"></i> เชื่อมต่อแล้ว</span>' : '<span class="status status-cancelled">ยังไม่เชื่อมต่อ</span>'}
+        </div>
         <div class="panel-body">
-          <div class="notice info"><i class="fa-solid fa-circle-info"></i><div>ปุ่มด้านล่างจะเปิดหน้าพิมพ์จริงของเบราว์เซอร์ ไม่ได้จำลองสถานะเครื่องพิมพ์ ให้เลือกเครื่องพิมพ์ JP80 ในหน้าพิมพ์ของ Android เมื่อระบบของเครื่องมีไดรเวอร์/บริการพิมพ์ที่รองรับ</div></div>
-          <button class="button button-primary" data-action="test-print" style="width:100%;margin-top:16px"><i class="fa-solid fa-print"></i> พิมพ์หน้าทดสอบ 80 มม.</button>
-          <div class="help" style="margin-top:12px">หน้าทดสอบจะพิมพ์เฉพาะหัวข้อทดสอบและตัวอักษรภาษาไทย ไม่มีข้อมูลการเงินหรือตัวเลขตัวอย่าง</div>
+          <div class="detail-item"><span>สถานะการเชื่อมต่อจริง</span><strong id="printer-connection">${connected ? "เชื่อมต่อแล้ว · " + esc(deviceName) : "ยังไม่มีการเชื่อมต่อ"}</strong></div>
+          <div class="detail-item"><span>เบราว์เซอร์</span><strong>${esc(availabilityText)}</strong></div>
+          <div class="detail-item"><span>โปรไฟล์ GATT ที่ใช้ทดลอง</span><strong>JP80H-UB candidate profile</strong></div>
+          <div class="notice info" style="margin-top:14px"><i class="fa-solid fa-circle-info"></i><div>ข้อมูลสินค้ายืนยันรุ่น JP80 และ ESC/POS แต่ไม่ระบุโปรไฟล์ BLE/Classic SPP โปรไฟล์ GATT ที่ระบบลองใช้เป็นโปรไฟล์ของ JP80H-UB จาก SDK ภายนอก หากเครื่องจริงใช้โปรไฟล์อื่น ระบบจะปฏิเสธการเชื่อมต่อ ไม่แสดงสถานะสำเร็จ และจะไม่ส่งข้อมูลพิมพ์</div></div>
+          ${lastError ? '<div class="notice danger" style="margin-top:12px"><i class="fa-solid fa-triangle-exclamation"></i><div>' + esc(lastError) + '</div></div>' : ""}
+          ${connected
+            ? '<button class="button button-danger" data-action="disconnect-ble" style="width:100%;margin-top:16px"><i class="fa-solid fa-link-slash"></i> ตัดการเชื่อมต่อ</button>'
+            : '<button class="button button-primary" data-action="connect-ble" ' + (bleSupported ? "" : "disabled") + ' style="width:100%;margin-top:16px"><i class="fa-brands fa-bluetooth-b"></i> เชื่อมต่อเครื่องพิมพ์ JP80</button>'}
+          <button class="button button-gold" data-action="test-print-ble" ${connected ? "" : "disabled"} style="width:100%;margin-top:10px"><i class="fa-solid fa-print"></i> พิมพ์หน้าทดสอบผ่าน Bluetooth</button>
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head"><h2>สถานะ Bluetooth</h2></div>
+        <div class="panel-head"><h2>ขั้นตอนทดสอบบน Android</h2></div>
         <div class="panel-body">
-          <div class="detail-item"><span>การรองรับ Web Bluetooth</span><strong>${bleSupported ? "รองรับ API" : "ไม่รองรับ API"}</strong></div>
-          <div class="detail-item"><span>Bluetooth ของอุปกรณ์</span><strong>${esc(availabilityText)}</strong></div>
-          <div class="notice" style="margin-top:14px"><i class="fa-solid fa-triangle-exclamation"></i><div>ยังไม่เปิดคำสั่งพิมพ์ ESC/POS ผ่าน Bluetooth โดยตรง เนื่องจากข้อมูล JP80 ยังไม่ระบุว่าเป็น BLE GATT หรือ Bluetooth Classic SPP และไม่มี Service UUID / Characteristic UUID สำหรับส่งข้อมูล</div></div>
-          <button class="button button-outline" data-action="ble-check" style="width:100%;margin-top:14px"><i class="fa-brands fa-bluetooth-b"></i> ตรวจสอบการรองรับ BLE อีกครั้ง</button>
+          <ol style="padding-left:22px;margin-top:0;line-height:1.7">
+            <li>เปิด Bluetooth ของโทรศัพท์</li>
+            <li>เปิดเครื่องพิมพ์ JP80 และวางกระดาษ</li>
+            <li>กดปุ่มเชื่อมต่อและเลือกอุปกรณ์ในหน้าต่าง Chrome</li>
+            <li>ระบบจะตรวจ GATT service และช่องทางรับข้อมูลก่อนยืนยันเชื่อมต่อ</li>
+            <li>พิมพ์หน้าทดสอบ แล้วตรวจผลจริงบนกระดาษ</li>
+          </ol>
+          <div class="notice danger"><i class="fa-solid fa-triangle-exclamation"></i><div>การส่ง ESC/POS สำเร็จหมายถึงเบราว์เซอร์ส่งข้อมูลเข้า BLE characteristic แล้วเท่านั้น ไม่ใช่การยืนยันว่ามีกระดาษออกจากเครื่องจริง ต้องตรวจสอบผลพิมพ์ทางกายภาพ</div></div>
+          <button class="button button-outline" data-action="ble-check" style="width:100%;margin-top:12px"><i class="fa-solid fa-rotate"></i> ตรวจสอบ Web Bluetooth API</button>
+          <div class="help" style="margin-top:12px">หาก Chrome ไม่พบเครื่อง หรือไม่พบ service ให้สอบถามผู้ขายว่าเป็น BLE GATT หรือ Bluetooth Classic SPP และขอ UUID ที่ถูกต้อง</div>
         </div>
       </section>
     </div>
-    <div class="notice danger" style="margin-top:18px"><i class="fa-solid fa-scissors"></i><div>คำสั่งตัดกระดาษอัตโนมัติยังไม่ถูกส่งจากเว็บไซต์ การเปิดหน้าพิมพ์ของ Chrome ไม่ใช่การส่ง ESC/POS CUT command การตัดจะขึ้นกับบริการพิมพ์/ไดรเวอร์ของ Android หรือการเชื่อมต่อโดยตรงที่ต้องยืนยันโปรโตคอลเครื่องก่อน</div></div>`;
+    <div class="notice info" style="margin-top:18px"><i class="fa-solid fa-ruler-horizontal"></i><div>แม่แบบ Bluetooth ใช้ภาพพิมพ์ raster กว้าง 512 จุด (72 มม. ตามสเปก) พร้อมส่งคำสั่ง feed และ cutter หลังข้อมูลใบสั่งจ่าย ไม่ใช้การหมุนเอกสารเพื่ออ้างว่าสามารถพิมพ์เช็คธนาคารเต็มขนาดบนกระดาษ 80 มม. ได้</div></div>
+    <div style="margin-top:16px"><button class="button button-outline" data-action="test-print" style="width:100%"><i class="fa-solid fa-print"></i> เปิดหน้าพิมพ์ผ่าน Android print service (ทางเลือก)</button></div>`;
+}
+
+async function connectBlePrinter() {
+  if (!window.isSecureContext) {
+    await notify("ต้องเปิดเว็บไซต์ผ่าน HTTPS", "Web Bluetooth ไม่อนุญาตการเชื่อมต่อจากเว็บไซต์ที่ไม่ปลอดภัย", "warning");
+    return;
+  }
+  const printer = new JP80BlePrinter(({ status, error, deviceName }) => {
+    const label = $("#printer-connection");
+    if (label) label.textContent = status === "connected" ? "เชื่อมต่อแล้ว · " + (deviceName || "อุปกรณ์ BLE") : status === "connecting" ? "กำลังเชื่อมต่อ..." : "ยังไม่มีการเชื่อมต่อ";
+  });
+  state.printer = printer;
+  try {
+    // Invoke requestDevice synchronously from this click gesture before awaiting anything else.
+    const connectPromise = printer.connect();
+    const deviceName = await connectPromise;
+    await notify("เชื่อมต่อ Bluetooth แล้ว", "เชื่อมต่อ GATT กับ " + deviceName + " และพบช่องทางรับข้อมูลแล้ว", "success");
+  } catch (error) {
+    state.printer = null;
+    await notify("เชื่อมต่อเครื่องพิมพ์ไม่ได้", error.message, "error");
+  } finally {
+    if (pageFromHash().page === "printer" && $("#page-content")) await renderPrinter();
+  }
+}
+
+async function disconnectBlePrinter() {
+  try {
+    await state.printer?.disconnect();
+    state.printer = null;
+    await notify("ตัดการเชื่อมต่อแล้ว", "Bluetooth GATT ถูกตัดการเชื่อมต่อแล้ว", "success");
+  } catch (error) {
+    await notify("ตัดการเชื่อมต่อไม่สำเร็จ", error.message, "error");
+  }
+  if (pageFromHash().page === "printer") await renderPrinter();
+}
+
+async function printBluetoothPayment(id) {
+  const printer = state.printer;
+  if (!printer?.isConnected()) {
+    await notify("ยังไม่ได้เชื่อมต่อ JP80", "ไปที่ศูนย์เครื่องพิมพ์และเชื่อมต่อ Bluetooth ก่อน", "warning");
+    return;
+  }
+  try {
+    const [documentResult, settingResult] = await Promise.all([
+      api("/api/payments/" + encodeURIComponent(id)),
+      api("/api/settings"),
+    ]);
+    const payment = documentResult.payment;
+    const settings = settingResult.settings;
+    if (!settings.organizationName) throw new Error("กรุณาตั้งค่าชื่อหน่วยงานก่อนพิมพ์");
+    const canvas = await buildPaymentCanvas(payment, settings);
+    await printer.printCanvas(canvas, { cut: true, threshold: 165 });
+    try {
+      await api("/api/prints", {
+        method: "POST",
+        body: JSON.stringify({ documentId: id, paperSize: "80mm", action: "bluetooth_transfer_completed" }),
+      });
+    } catch (logError) {
+      await notify("ส่งข้อมูลพิมพ์แล้ว แต่บันทึกประวัติไม่สำเร็จ", logError.message, "warning");
+      return;
+    }
+    await notify("ส่งคำสั่งพิมพ์ผ่าน Bluetooth แล้ว", "ส่งข้อมูล ESC/POS และคำสั่งตัดกระดาษไปยัง BLE characteristic แล้ว โปรดตรวจสอบว่ากระดาษออกจาก JP80 จริง", "success");
+  } catch (error) {
+    await notify("ส่งข้อมูลพิมพ์ไม่สำเร็จ", error.message, "error");
+  }
+}
+
+async function testPrintBluetooth() {
+  const printer = state.printer;
+  if (!printer?.isConnected()) {
+    await notify("ยังไม่ได้เชื่อมต่อ JP80", "กรุณาเชื่อมต่อ Bluetooth ก่อน", "warning");
+    return;
+  }
+  try {
+    if (document.fonts?.ready) await document.fonts.ready;
+    const canvas = buildTestCanvas();
+    await printer.printCanvas(canvas, { cut: true, threshold: 165 });
+    await notify("ส่งหน้าทดสอบผ่าน Bluetooth แล้ว", "ระบบส่งข้อมูลทดสอบและคำสั่งตัดกระดาษแล้ว กรุณาตรวจสอบผลจริงจากเครื่องพิมพ์", "success");
+  } catch (error) {
+    await notify("พิมพ์หน้าทดสอบไม่สำเร็จ", error.message, "error");
+  }
 }
 
 async function renderPage() {
@@ -524,12 +623,22 @@ function handleClick(event) {
     event.preventDefault();
     api("/api/auth/logout", { method: "POST", body: "{}" }).finally(() => {
       state.user = null;
+      state.printer?.disconnect().catch(() => {});
+      state.printer = null;
       renderLogin();
     });
   } else if (action === "retry") {
     renderPage();
   } else if (action === "print") {
     openPrint(actionElement.dataset.id, actionElement.dataset.paper);
+  } else if (action === "print-ble") {
+    printBluetoothPayment(actionElement.dataset.id);
+  } else if (action === "connect-ble") {
+    connectBlePrinter();
+  } else if (action === "disconnect-ble") {
+    disconnectBlePrinter();
+  } else if (action === "test-print-ble") {
+    testPrintBluetooth();
   } else if (action === "cancel") {
     cancelPayment(actionElement.dataset.id);
   } else if (action === "test-print") {
