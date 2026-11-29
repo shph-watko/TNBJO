@@ -324,11 +324,14 @@ async function routeApi(request, env) {
 
     const statements = [
       env.DB.prepare(
-        "INSERT INTO payment_orders (id, document_no, document_date, payee_name, payee_tax_id, purpose, source_document_no, amount_satang, payment_method, budget_code, note, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?, ?)"
+        "INSERT INTO payment_orders (id, document_no, document_date, payee_name, payee_tax_id, purpose, source_document_no, amount_satang, payment_method, budget_code, note, status, approval_status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', 'pending_review', ?, ?, ?)"
       ).bind(id, documentNo, documentDate, payeeName, payeeTaxId, purpose, sourceDocumentNo, amountSatang, paymentMethod, budgetCode, note, user.id, createdAt, createdAt),
       env.DB.prepare(
-        "INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, 'payment_order.issued', 'payment_order', ?, ?, ?)"
-      ).bind(crypto.randomUUID(), user.id, id, JSON.stringify({ documentNo, amountSatang, paymentMethod }), createdAt),
+        "INSERT INTO payment_approvals (id, payment_id, step_no, step_name, required_role, status, created_at) VALUES (?, ?, 1, 'ตรวจสอบเอกสาร', 'reviewer', 'pending', ?), (?, ?, 2, 'อนุมัติขั้นสุดท้าย', 'admin', 'waiting', ?)"
+      ).bind(crypto.randomUUID(), id, createdAt, crypto.randomUUID(), id, createdAt),
+      env.DB.prepare(
+        "INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, 'payment_order.submitted', 'payment_order', ?, ?, ?)"
+      ).bind(crypto.randomUUID(), user.id, id, JSON.stringify({ documentNo, amountSatang, paymentMethod, approvalStatus:"pending_review" }), createdAt),
     ];
     await env.DB.batch(statements);
     return responseJson({
@@ -345,6 +348,7 @@ async function routeApi(request, env) {
         budget_code: budgetCode,
         note,
         status: "issued",
+        approval_status: "pending_review",
         created_by_name: user.display_name,
         created_at: createdAt,
       },
@@ -463,6 +467,257 @@ async function routeApi(request, env) {
     });
     if (object.httpEtag) headers.set("etag", object.httpEtag);
     return new Response(object.body, { headers });
+  }
+
+  if (path === "/api/approvals" && method === "GET") {
+    requireRole(user, ["reviewer", "admin"]);
+    const params = new URLSearchParams(url.search);
+    const statusFilter = params.get("status") === "all" ? "" : "pending";
+    const sql = `
+      SELECT a.id AS approval_id, a.step_no, a.step_name, a.required_role, a.status AS step_status,
+             a.created_at AS submitted_at, p.id AS payment_id, p.document_no, p.document_date,
+             p.payee_name, p.purpose, p.amount_satang, p.payment_method, p.approval_status,
+             u.display_name AS created_by_name
+      FROM payment_approvals a
+      JOIN payment_orders p ON p.id = a.payment_id
+      JOIN users u ON u.id = p.created_by
+      WHERE a.required_role = ? AND a.status ${statusFilter ? "= 'pending'" : "IN ('pending','approved','rejected')"}
+        AND p.status = 'issued'
+      ORDER BY a.created_at DESC LIMIT 200
+    `;
+    const result = await env.DB.prepare(sql).bind(user.role).all();
+    return responseJson({ approvals: result.results || [] });
+  }
+
+  const approvalActionMatch = path.match(/^\\/api\\/approvals\\/([0-9a-f-]{36})\\/action$/i);
+  if (approvalActionMatch && method === "POST") {
+    requireSameOrigin(request);
+    const body = await readJson(request);
+    const action = String(body.action || "");
+    const comments = String(body.comments || "").trim();
+    if (!["approve","reject"].includes(action)) return errorResponse("เลือกอนุมัติหรือไม่อนุมัติ");
+    if (action === "reject" && (comments.length < 5 || comments.length > 500)) {
+      return errorResponse("กรุณาระบุเหตุผลการไม่อนุมัติอย่างน้อย 5 ตัวอักษร");
+    }
+    const step = await env.DB.prepare(
+      "SELECT a.*, p.created_by, p.approval_status, p.status AS payment_status FROM payment_approvals a JOIN payment_orders p ON p.id = a.payment_id WHERE a.id = ? LIMIT 1"
+    ).bind(approvalActionMatch[1]).first();
+    if (!step) return errorResponse("ไม่พบรายการรออนุมัติ", 404);
+    requireRole(user, [step.required_role]);
+    if (step.created_by === user.id) return errorResponse("ผู้จัดทำเอกสารไม่สามารถตรวจสอบหรืออนุมัติเอกสารของตนเองได้", 403);
+    if (step.status !== "pending" || step.payment_status !== "issued") return errorResponse("รายการนี้ถูกดำเนินการไปแล้วหรือไม่อยู่ในขั้นตอนที่อนุมัติได้", 409);
+    const actedAt = nowIso();
+    const newApprovalStatus = action === "reject" ? "rejected" : step.step_no === 1 ? "pending_approval" : "approved";
+    const newStepStatus = action === "reject" ? "rejected" : "approved";
+    const statements = [
+      env.DB.prepare(
+        "UPDATE payment_approvals SET status = ?, action_by = ?, comments = ?, acted_at = ? WHERE id = ? AND status = 'pending'"
+      ).bind(newStepStatus, user.id, comments || null, actedAt, step.id),
+      env.DB.prepare(
+        "UPDATE payment_orders SET approval_status = ?, approval_completed_at = ?, approval_completed_by = ?, updated_at = ? WHERE id = ? AND approval_status = ? AND EXISTS (SELECT 1 FROM payment_approvals WHERE id = ? AND status = ? AND action_by = ? AND acted_at = ?)"
+      ).bind(newApprovalStatus, newApprovalStatus === "approved" ? actedAt : null, newApprovalStatus === "approved" ? user.id : null, actedAt, step.payment_id, step.approval_status, step.id, newStepStatus, user.id, actedAt),
+      env.DB.prepare(
+        "INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details_json, created_at) SELECT ?, ?, ?, 'payment_order', ?, ?, ? WHERE EXISTS (SELECT 1 FROM payment_approvals WHERE id = ? AND status = ? AND action_by = ? AND acted_at = ?)"
+      ).bind(crypto.randomUUID(), user.id, action === "approve" ? "payment_order.approved_step" : "payment_order.rejected", step.payment_id, JSON.stringify({ step:step.step_no, role:user.role, comments }), actedAt, step.id, newStepStatus, user.id, actedAt),
+    ];
+    if (step.step_no === 1 && action === "approve") {
+      statements.push(env.DB.prepare(
+        "UPDATE payment_approvals SET status = 'pending' WHERE payment_id = ? AND step_no = 2 AND status = 'waiting'"
+      ).bind(step.payment_id));
+    }
+    if (step.step_no === 1 && action === "reject") {
+      statements.push(env.DB.prepare(
+        "UPDATE payment_approvals SET status = 'skipped' WHERE payment_id = ? AND step_no = 2 AND status = 'waiting'"
+      ).bind(step.payment_id));
+    }
+    const results = await env.DB.batch(statements);
+    if (!results[0].meta || results[0].meta.changes !== 1) return errorResponse("รายการนี้ถูกดำเนินการไปแล้ว กรุณาโหลดใหม่", 409);
+    return responseJson({ ok:true, approval_status:newApprovalStatus });
+  }
+
+  if (path === "/api/users" && method === "GET") {
+    requireRole(user, ["admin"]);
+    const result = await env.DB.prepare(
+      "SELECT id, display_name, username, role, is_active, created_at FROM users ORDER BY created_at ASC"
+    ).all();
+    return responseJson({ users:result.results || [] });
+  }
+
+  if (path === "/api/users" && method === "POST") {
+    requireSameOrigin(request);
+    requireRole(user, ["admin"]);
+    const body = await readJson(request);
+    const displayName = String(body.displayName || "").trim();
+    const username = String(body.username || "").trim();
+    const password = String(body.password || "");
+    const role = String(body.role || "");
+    if (displayName.length < 2 || displayName.length > 100) return errorResponse("กรุณาระบุชื่อผู้ใช้งาน 2–100 ตัวอักษร");
+    if (!/^[A-Za-z0-9._-]{4,40}$/.test(username)) return errorResponse("ชื่อผู้ใช้ต้องมี 4–40 ตัวอักษร ใช้ A-Z, 0-9, จุด, ขีดกลาง หรือขีดล่าง");
+    if (password.length < 12 || password.length > 128) return errorResponse("รหัสผ่านเริ่มต้นต้องมีอย่างน้อย 12 ตัวอักษร");
+    if (!["finance","reviewer","viewer"].includes(role)) return errorResponse("บทบาทที่เลือกไม่ถูกต้อง");
+    const passwordHash = await hashPassword(password);
+    const id = crypto.randomUUID();
+    const createdAt = nowIso();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users (id, display_name, username, password_hash, role, is_active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)")
+          .bind(id, displayName, username, passwordHash, role, createdAt),
+        env.DB.prepare("INSERT INTO audit_logs (id, user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, 'user.created', 'user', ?, ?, ?)")
+          .bind(crypto.randomUUID(), user.id, id, JSON.stringify({username,role}), createdAt),
+      ]);
+    } catch (error) {
+      if (String(error.message || error).includes("UNIQUE")) return errorResponse("ชื่อผู้ใช้นี้มีในระบบแล้ว", 409);
+      throw error;
+    }
+    return responseJson({ user:{ id, display_name:displayName, username, role, is_active:1, created_at:createdAt } }, 201);
+  }
+
+  const userMatch = path.match(/^\\/api\\/users\\/([0-9a-f-]{36})$/i);
+  if (userMatch && method === "PATCH") {
+    requireSameOrigin(request);
+    requireRole(user, ["admin"]);
+    const body = await readJson(request);
+    const target = await env.DB.prepare("SELECT id, role, is_active FROM users WHERE id = ?").bind(userMatch[1]).first();
+    if (!target) return errorResponse("ไม่พบผู้ใช้งาน", 404);
+    if (target.id === user.id && (body.isActive === false || (body.role && body.role !== "admin"))) {
+      return errorResponse("ไม่สามารถปิดใช้งานหรือลดสิทธิ์บัญชีผู้ดูแลที่กำลังใช้งานอยู่ได้", 409);
+    }
+    const role = body.role === undefined ? target.role : String(body.role);
+    const isActive = body.isActive === undefined ? target.is_active : body.isActive === true ? 1 : 0;
+    const displayName = body.displayName === undefined ? null : String(body.displayName).trim();
+    if (!["admin","finance","reviewer","viewer"].includes(role)) return errorResponse("บทบาทไม่ถูกต้อง");
+    if (displayName !== null && (displayName.length < 2 || displayName.length > 100)) return errorResponse("ชื่อผู้ใช้งานไม่ถูกต้อง");
+    if (target.role === "admin" && role !== "admin") return errorResponse("ไม่สามารถเปลี่ยนบทบาทผู้ดูแลระบบได้จากเมนูนี้");
+    const updatedAt=nowIso();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET role = ?, is_active = ?, display_name = COALESCE(?, display_name) WHERE id = ?")
+          .bind(role,isActive,displayName,userMatch[1]),
+        env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = ? AND (? = 0 OR ? != (SELECT role FROM users WHERE id = ?))")
+          .bind(userMatch[1],isActive,role,userMatch[1]),
+        env.DB.prepare("INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?, 'user.updated','user',?,?,?)")
+          .bind(crypto.randomUUID(),user.id,userMatch[1],JSON.stringify({role,isActive,displayName}),updatedAt),
+      ]);
+    } catch (error) {
+      if (String(error.message || error).includes("UNIQUE")) return errorResponse("ไม่สามารถกำหนดบทบาทผู้ดูแลซ้ำได้",409);
+      throw error;
+    }
+    return responseJson({ok:true});
+  }
+
+  const resetUserMatch = path.match(/^\\/api\\/users\\/([0-9a-f-]{36})\\/password$/i);
+  if (resetUserMatch && method === "POST") {
+    requireSameOrigin(request);
+    requireRole(user, ["admin"]);
+    const body = await readJson(request);
+    const password = String(body.password || "");
+    if (password.length < 12 || password.length > 128) return errorResponse("รหัสผ่านใหม่ต้องมีอย่างน้อย 12 ตัวอักษร");
+    const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(resetUserMatch[1]).first();
+    if (!target) return errorResponse("ไม่พบผู้ใช้งาน",404);
+    const passwordHash=await hashPassword(password);
+    const now=nowIso();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(passwordHash,target.id),
+      env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = ?").bind(target.id),
+      env.DB.prepare("INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?, 'user.password_reset','user',?,?,?)")
+        .bind(crypto.randomUUID(),user.id,target.id,"{}",now),
+    ]);
+    return responseJson({ok:true});
+  }
+
+  if (path === "/api/cheques" && method === "GET") {
+    requireRole(user, ["admin","finance","reviewer","viewer"]);
+    const result = await env.DB.prepare(
+      "SELECT c.*, p.document_no, p.document_date, p.payee_name, u.display_name AS created_by_name FROM cheque_register c JOIN payment_orders p ON p.id = c.payment_id JOIN users u ON u.id = c.created_by ORDER BY c.cheque_date DESC, c.created_at DESC LIMIT 200"
+    ).all();
+    const eligible = await env.DB.prepare(
+      "SELECT p.id, p.document_no, p.document_date, p.payee_name, p.amount_satang FROM payment_orders p LEFT JOIN cheque_register c ON c.payment_id = p.id WHERE p.payment_method = 'cheque' AND p.status = 'issued' AND p.approval_status = 'approved' AND c.id IS NULL ORDER BY p.document_date DESC LIMIT 100"
+    ).all();
+    return responseJson({cheques:result.results||[], eligiblePayments:eligible.results||[]});
+  }
+
+  if (path === "/api/cheques" && method === "POST") {
+    requireSameOrigin(request);
+    requireRole(user, ["admin","finance"]);
+    const body = await readJson(request);
+    const paymentId=String(body.paymentId||"");
+    const chequeNo=String(body.chequeNo||"").trim();
+    const bankName=String(body.bankName||"").trim();
+    const bankBranch=String(body.bankBranch||"").trim();
+    const accountName=String(body.accountName||"").trim();
+    const chequeDate=validIsoDate(body.chequeDate)?body.chequeDate:null;
+    if (!/^[0-9a-f-]{36}$/i.test(paymentId)) return errorResponse("เลือกใบสั่งจ่ายที่ต้องการลงทะเบียนเช็ค");
+    if (chequeNo.length<1||chequeNo.length>50) return errorResponse("กรุณาระบุเลขที่เช็ค");
+    if (bankName.length<2||bankName.length>120) return errorResponse("กรุณาระบุชื่อธนาคาร");
+    if (bankBranch.length>120||accountName.length>150) return errorResponse("ข้อมูลธนาคารยาวเกินกำหนด");
+    if (!chequeDate) return errorResponse("กรุณาระบุวันที่หน้าเช็ค");
+    const payment=await env.DB.prepare("SELECT id, amount_satang, approval_status, payment_method, status FROM payment_orders WHERE id=?").bind(paymentId).first();
+    if (!payment||payment.status!=="issued"||payment.payment_method!=="cheque"||payment.approval_status!=="approved") return errorResponse("ลงทะเบียนเช็คได้เฉพาะใบสั่งจ่ายแบบเช็คที่อนุมัติแล้วเท่านั้น",409);
+    const id=crypto.randomUUID(), now=nowIso();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO cheque_register (id,payment_id,cheque_no,bank_name,bank_branch,account_name,cheque_date,amount_satang,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?, 'prepared',?,?,?)")
+          .bind(id,paymentId,chequeNo,bankName,bankBranch||null,accountName||null,chequeDate,payment.amount_satang,user.id,now,now),
+        env.DB.prepare("INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?, 'cheque.registered','cheque',?,?,?)")
+          .bind(crypto.randomUUID(),user.id,id,JSON.stringify({paymentId,chequeNo,bankName}),now),
+      ]);
+    } catch(error) {
+      if(String(error.message||error).includes("UNIQUE")) return errorResponse("เลขที่เช็คนี้ถูกลงทะเบียนแล้ว หรือใบสั่งจ่ายมีทะเบียนเช็คอยู่แล้ว",409);
+      throw error;
+    }
+    return responseJson({ok:true,id},201);
+  }
+
+  const chequeStatusMatch=path.match(/^\\/api\\/cheques\\/([0-9a-f-]{36})\\/status$/i);
+  if(chequeStatusMatch&&method==="POST"){
+    requireSameOrigin(request);
+    requireRole(user,["admin","finance"]);
+    const body=await readJson(request);
+    const next=String(body.status||"");
+    const reason=String(body.reason||"").trim();
+    if(!["issued","cleared","void"].includes(next)) return errorResponse("สถานะเช็คไม่ถูกต้อง");
+    const cheque=await env.DB.prepare("SELECT * FROM cheque_register WHERE id=?").bind(chequeStatusMatch[1]).first();
+    if(!cheque) return errorResponse("ไม่พบทะเบียนเช็ค",404);
+    const allowed=cheque.status==="prepared" ? ["issued","void"] : cheque.status==="issued" ? ["cleared","void"] : [];
+    if(!allowed.includes(next)) return errorResponse("ไม่สามารถเปลี่ยนสถานะเช็คจาก "+cheque.status+" เป็น "+next+" ได้",409);
+    if(next==="void"&&reason.length<5) return errorResponse("กรุณาระบุเหตุผลการยกเลิกเช็คอย่างน้อย 5 ตัวอักษร");
+    const now=nowIso();
+    const statements=[
+      env.DB.prepare("UPDATE cheque_register SET status=?, issued_at=CASE WHEN ?='issued' THEN ? ELSE issued_at END, cleared_at=CASE WHEN ?='cleared' THEN ? ELSE cleared_at END, void_reason=CASE WHEN ?='void' THEN ? ELSE void_reason END, updated_at=? WHERE id=? AND status=?")
+        .bind(next,next,now,next,now,next,reason||null,now,cheque.id,cheque.status),
+      env.DB.prepare("INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,details_json,created_at) SELECT ?,?,?, 'cheque',?,?,? WHERE EXISTS (SELECT 1 FROM cheque_register WHERE id=? AND status=? AND updated_at=?)")
+        .bind(crypto.randomUUID(),user.id,"cheque."+next,cheque.id,JSON.stringify({from:cheque.status,to:next,reason}),now,cheque.id,next,now),
+    ];
+    const result=await env.DB.batch(statements);
+    if(!result[0].meta||result[0].meta.changes!==1) return errorResponse("สถานะเช็คเปลี่ยนไปแล้ว กรุณาโหลดใหม่",409);
+    return responseJson({ok:true,status:next});
+  }
+
+  if (path === "/api/reports/payments" && method === "GET") {
+    requireRole(user,["admin","finance","reviewer","viewer"]);
+    const from=url.searchParams.get("from")||"";
+    const to=url.searchParams.get("to")||"";
+    const methodFilter=url.searchParams.get("method")||"";
+    const approvalFilter=url.searchParams.get("approval")||"";
+    if(from&&!validIsoDate(from)) return errorResponse("วันที่เริ่มต้นไม่ถูกต้อง");
+    if(to&&!validIsoDate(to)) return errorResponse("วันที่สิ้นสุดไม่ถูกต้อง");
+    if(from&&to&&from>to) return errorResponse("วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด");
+    if(methodFilter&&!["cheque","transfer","cash"].includes(methodFilter)) return errorResponse("วิธีการจ่ายไม่ถูกต้อง");
+    if(approvalFilter&&!["not_required","pending_review","pending_approval","approved","rejected"].includes(approvalFilter)) return errorResponse("สถานะอนุมัติไม่ถูกต้อง");
+    const where=["p.status='issued'"];
+    const params=[];
+    if(from){where.push("p.document_date>=?");params.push(from);}
+    if(to){where.push("p.document_date<=?");params.push(to);}
+    if(methodFilter){where.push("p.payment_method=?");params.push(methodFilter);}
+    if(approvalFilter){where.push("p.approval_status=?");params.push(approvalFilter);}
+    const clause=where.join(" AND ");
+    const rows=await env.DB.prepare(
+      "SELECT p.id,p.document_no,p.document_date,p.payee_name,p.purpose,p.payment_method,p.amount_satang,p.approval_status,p.created_at,u.display_name AS created_by_name FROM payment_orders p JOIN users u ON u.id=p.created_by WHERE "+clause+" ORDER BY p.document_date DESC,p.created_at DESC LIMIT 2000"
+    ).bind(...params).all();
+    const totals=await env.DB.prepare(
+      "SELECT COUNT(*) AS document_count, COALESCE(SUM(p.amount_satang),0) AS amount_satang, SUM(CASE WHEN p.approval_status='approved' THEN 1 ELSE 0 END) AS approved_count, SUM(CASE WHEN p.approval_status IN ('pending_review','pending_approval') THEN 1 ELSE 0 END) AS pending_count FROM payment_orders p WHERE "+clause
+    ).bind(...params).first();
+    return responseJson({rows:rows.results||[],totals});
   }
 
   if (path === "/api/prints" && method === "POST") {
