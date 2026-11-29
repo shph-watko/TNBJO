@@ -1,4 +1,5 @@
 import { JP80BlePrinter, buildPaymentCanvas, buildTestCanvas } from "./printer.js";
+import { renderPhase2Page, handlePhase2Submit, handlePhase2Action } from "./phase2.js";
 const app = document.getElementById("app");
 const state = { user: null, settings: null, currentPayment: null, printer: null };
 const pageMeta = {
@@ -7,6 +8,10 @@ const pageMeta = {
   payments: ["ทะเบียนใบสั่งจ่าย", "ค้นหาและตรวจสอบเอกสารที่ออกในระบบ"],
   settings: ["ตั้งค่าระบบ", "ข้อมูลหน่วยงานและรูปแบบหัวเอกสาร"],
   printer: ["ศูนย์จัดการเครื่องพิมพ์", "ตรวจสอบช่องทางพิมพ์และทดสอบเครื่องพิมพ์"],
+  approvals: ["ตรวจสอบและอนุมัติ", "คิวตรวจสอบเอกสารและอนุมัติการจ่ายเงิน"],
+  cheques: ["ทะเบียนเช็ค", "บันทึกเลขที่เช็คและติดตามสถานะการเรียกเก็บ"],
+  reports: ["รายงานการจ่ายเงิน", "สรุปและส่งออกรายการใบสั่งจ่าย"],
+  users: ["จัดการผู้ใช้งาน", "สร้างบัญชีและกำหนดสิทธิ์ตามหน้าที่"],
 };
 const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -76,6 +81,9 @@ function statusLabel(value) {
     ? '<span class="status status-cancelled"><i class="fa-solid fa-ban"></i> ยกเลิก</span>'
     : '<span class="status status-issued"><i class="fa-solid fa-file-circle-check"></i> ออกเอกสารแล้ว</span>';
 }
+function approvalStatusText(value) {
+  return ({pending_review:"รอตรวจสอบ",pending_approval:"รออนุมัติขั้นสุดท้าย",approved:"อนุมัติแล้ว",rejected:"ไม่อนุมัติ",not_required:"ไม่ต้องอนุมัติ"})[value] || "—";
+}
 
 function pageFromHash() {
   const route = (location.hash.replace(/^#\/?/, "") || "dashboard").split("?")[0];
@@ -90,8 +98,32 @@ function pageLink(page, label, icon, active) {
 
 function renderShell() {
   const current = pageFromHash().page;
+  const role = state.user?.role || "viewer";
+  const isAdmin = role === "admin";
+  const canCreate = ["admin","finance"].includes(role);
+  const canReview = ["admin","reviewer"].includes(role);
+  window.tnbjoUser = state.user;
   const title = pageMeta[current]?.[0] || (current === "payment" ? "รายละเอียดใบสั่งจ่าย" : "TNBJO");
   const subtitle = pageMeta[current]?.[1] || "ระบบบริหารการจ่ายเงินและเอกสารการเงิน";
+  const primaryLinks = [
+    pageLink("dashboard","ภาพรวมระบบ","fa-chart-pie",current),
+    ...(canCreate ? [pageLink("new","จัดทำใบสั่งจ่าย","fa-file-circle-plus",current)] : []),
+    pageLink("payments","ทะเบียนใบสั่งจ่าย","fa-folder-open",current),
+    ...(canReview ? [pageLink("approvals","ตรวจสอบและอนุมัติ","fa-stamp",current)] : []),
+    pageLink("cheques","ทะเบียนเช็ค","fa-money-check","cheques"===current?current:current),
+    pageLink("reports","รายงานการจ่ายเงิน","fa-chart-column",current),
+    pageLink("printer","ศูนย์เครื่องพิมพ์","fa-print",current),
+  ].join("");
+  const adminLinks = isAdmin
+    ? pageLink("users","จัดการผู้ใช้งาน","fa-users-gear",current) + pageLink("settings","ตั้งค่าระบบ","fa-gear",current)
+    : (role==="finance" ? pageLink("settings","ตั้งค่าระบบ","fa-gear",current) : "");
+  const mobileLinks = [
+    pageLink("dashboard","ภาพรวม","fa-chart-pie",current),
+    ...(canCreate ? [pageLink("new","สร้าง","fa-circle-plus",current)] : []),
+    ...(canReview ? [pageLink("approvals","อนุมัติ","fa-stamp",current)] : []),
+    pageLink("cheques","เช็ค","fa-money-check",current),
+    pageLink("reports","รายงาน","fa-chart-column",current),
+  ].slice(0,5).map(link=>link.replace('class="nav-link ','class="')).join("");
   app.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
@@ -100,42 +132,33 @@ function renderShell() {
           <div><div class="brand-name">TNBJO</div><div class="brand-sub">FINANCIAL MANAGEMENT</div></div>
         </div>
         <div class="nav-group">
-          <div class="nav-label">เมนูหลัก</div>
-          ${pageLink("dashboard", "ภาพรวมระบบ", "fa-chart-pie", current)}
-          ${pageLink("new", "จัดทำใบสั่งจ่าย", "fa-file-circle-plus", current)}
-          ${pageLink("payments", "ทะเบียนใบสั่งจ่าย", "fa-folder-open", current)}
-          ${pageLink("printer", "ศูนย์เครื่องพิมพ์", "fa-print", current)}
-        </div>
-        <div class="nav-group">
-          <div class="nav-label">ระบบงานเพิ่มเติม</div>
-          <div class="nav-disabled"><i class="fa-solid fa-money-check"></i><span>ทะเบียนเช็ค</span><span class="soon">ระยะถัดไป</span></div>
-          <div class="nav-disabled"><i class="fa-solid fa-stamp"></i><span>ตรวจสอบและอนุมัติ</span><span class="soon">ระยะถัดไป</span></div>
-          <div class="nav-disabled"><i class="fa-solid fa-chart-column"></i><span>รายงานการจ่ายเงิน</span><span class="soon">ระยะถัดไป</span></div>
+          <div class="nav-label">เมนูระบบงาน</div>
+          ${primaryLinks}
         </div>
         <div class="nav-group">
           <div class="nav-label">กำหนดค่าระบบ</div>
-          ${pageLink("settings", "ตั้งค่าระบบ", "fa-gear", current)}
+          ${adminLinks}
         </div>
-        <div class="sidebar-foot">Powered by TNBJO<br><span>ระบบเอกสารการเงิน</span></div>
+        <div class="sidebar-foot">Powered by TNBJO<br><span>${esc(state.user?.display_name)} · ${esc(roleNameThai(role))}</span></div>
       </aside>
       <div class="main-area">
         <header class="topbar">
           <div><div class="topbar-title">${esc(title)}</div><div class="topbar-subtitle">${esc(subtitle)}</div></div>
           <div class="user-menu">
             <div class="user-avatar"><i class="fa-solid fa-user-tie"></i></div>
-            <div class="user-text"><strong>${esc(state.user?.display_name)}</strong><span>${state.user?.role === "admin" ? "ผู้ดูแลระบบ" : "ผู้ใช้งาน"}</span></div>
+            <div class="user-text"><strong>${esc(state.user?.display_name)}</strong><span>${esc(roleNameThai(role))}</span></div>
             <button class="icon-button" data-action="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
           </div>
         </header>
         <main id="page-content" class="page-wrap"><div class="loading"><i class="fa-solid fa-circle-notch fa-spin"></i>กำลังโหลดข้อมูล</div></main>
       </div>
       <nav class="mobile-nav">
-        <a href="#/dashboard" class="${current === "dashboard" ? "active" : ""}"><i class="fa-solid fa-chart-pie"></i><span>ภาพรวม</span></a>
-        <a href="#/payments" class="${current === "payments" ? "active" : ""}"><i class="fa-solid fa-folder-open"></i><span>เอกสาร</span></a>
-        <a href="#/new" class="${current === "new" ? "active" : ""}"><i class="fa-solid fa-circle-plus"></i><span>สร้างใหม่</span></a>
-        <a href="#/printer" class="${current === "printer" ? "active" : ""}"><i class="fa-solid fa-print"></i><span>พิมพ์</span></a>
+        ${mobileLinks}
       </nav>
     </div>`;
+}
+function roleNameThai(role) {
+  return ({admin:"ผู้ดูแลระบบ",finance:"เจ้าหน้าที่การเงิน",reviewer:"ผู้ตรวจสอบ",viewer:"ผู้ดูรายงาน"})[role] || "ผู้ใช้งาน";
 }
 
 function pageHeading(title, description, action = "") {
@@ -242,7 +265,7 @@ function renderNewPayment() {
         <button class="button button-primary" type="submit"><i class="fa-solid fa-file-circle-check"></i> บันทึกและออกเลขที่เอกสาร</button>
       </div>
     </form>
-    <div class="notice info" style="margin-top:16px"><i class="fa-solid fa-shield-halved"></i><div>เมื่อบันทึกแล้ว ระบบจะสร้างเลขที่ใบสั่งจ่ายถาวร ไม่ใช้เลขซ้ำ และเก็บประวัติการจัดทำ ผู้ใช้ควรตรวจสอบข้อมูลก่อนกดยืนยัน</div></div>`;
+    <div class="notice info" style="margin-top:16px"><i class="fa-solid fa-shield-halved"></i><div>เมื่อบันทึกแล้ว ระบบจะสร้างเลขที่ใบสั่งจ่ายถาวรและส่งเข้าคิวตรวจสอบโดยผู้ตรวจสอบ จากนั้นจึงเข้าสู่ขั้นอนุมัติขั้นสุดท้าย ทะเบียนเช็คจะเปิดให้ใช้งานเมื่อเอกสารได้รับอนุมัติแล้ว</div></div>`;
   $("#paymentMethod").addEventListener("change", (event) => {
     $("#cheque-note").hidden = event.target.value !== "cheque";
   });
@@ -266,14 +289,15 @@ async function renderPaymentDetail(id) {
           <div class="detail-item"><span>รายละเอียด / วัตถุประสงค์</span><strong>${esc(p.purpose)}</strong></div>
           <div class="detail-item"><span>เลขที่เอกสารอ้างอิง</span><strong>${esc(p.source_document_no || "—")}</strong></div>
           <div class="detail-item"><span>วิธีการจ่ายเงิน</span><strong>${esc(methodLabel(p.payment_method))}</strong></div>
+          <div class="detail-item"><span>สถานะการอนุมัติ</span><strong>${approvalStatusText(p.approval_status)}</strong></div>
           <div class="detail-item"><span>รหัสงบประมาณ</span><strong>${esc(p.budget_code || "—")}</strong></div>
           <div class="detail-item"><span>จำนวนเงิน</span><strong style="font-size:25px;color:var(--navy)">${money(p.amount_satang)} บาท</strong></div>
           <div class="detail-item"><span>ผู้จัดทำ</span><strong>${esc(p.created_by_name || "—")}</strong></div>
           <div class="detail-item"><span>บันทึกเมื่อ</span><strong>${esc(new Date(p.created_at).toLocaleString("th-TH"))}</strong></div>
           <div class="detail-item"><span>หมายเหตุ</span><strong>${esc(p.note || "—")}</strong></div>
         </div>
-        <div class="notice info" style="margin-top:18px"><i class="fa-solid fa-circle-info"></i><div>สถานะ “ออกเอกสารแล้ว” หมายถึงมีการสร้างใบสั่งจ่ายในระบบ ไม่ได้ยืนยันว่ามีการโอนเงิน จ่ายเงินสด หรือออกเช็คธนาคารแล้ว</div></div>
-        ${p.payment_method === "cheque" ? '<div class="notice" style="margin-top:12px"><i class="fa-solid fa-money-check"></i><div>รายการนี้เลือกวิธีชำระเงินเป็นเช็ค แต่ยังไม่มีทะเบียนเช็คหรือเลขที่เช็คจริงใน Phase 1</div></div>' : ""}
+        <div class="notice info" style="margin-top:18px"><i class="fa-solid fa-circle-info"></i><div>สถานะ “ออกเอกสารแล้ว” หมายถึงมีการสร้างใบสั่งจ่ายในระบบ ส่วนสถานะอนุมัติเป็นกระบวนการพิจารณาภายใน ไม่ใช่หลักฐานการจ่ายเงินจริง</div></div>
+        ${p.payment_method === "cheque" ? '<div class="notice" style="margin-top:12px"><i class="fa-solid fa-money-check"></i><div>รายการนี้ใช้วิธีชำระเงินเป็นเช็ค ทะเบียนเลขที่เช็คจะเปิดให้ลงทะเบียนเมื่อเอกสารได้รับอนุมัติแล้ว <a href="#/cheques">ไปทะเบียนเช็ค</a></div></div>' : ""}
         <div class="form-actions" style="padding:20px 0 0;background:transparent">
           <button class="button button-outline" data-action="print" data-id="${esc(p.id)}" data-paper="A4"><i class="fa-solid fa-file-pdf"></i> พิมพ์ A4</button>
           <button class="button button-primary" data-action="print" data-id="${esc(p.id)}" data-paper="80mm"><i class="fa-solid fa-print"></i> พิมพ์ผ่าน Chrome</button>
@@ -493,8 +517,10 @@ async function renderPage() {
   const topSubtitle = $(".topbar-subtitle");
   if (topTitle) topTitle.textContent = title;
   if (topSubtitle) topSubtitle.textContent = pageMeta[route.page]?.[1] || "ระบบบริหารการจ่ายเงินและเอกสารการเงิน";
-  document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.getAttribute("href") === "#/" + route.page));
-  document.querySelectorAll(".mobile-nav a").forEach((link) => link.classList.toggle("active", link.getAttribute("href") === "#/" + route.page));
+  document.querySelectorAll(".nav-link, .mobile-nav a").forEach((link) => {
+    const href=link.getAttribute("href")||"";
+    link.classList.toggle("active",href==="#/"+route.page);
+  });
   try {
     if (route.page === "dashboard") await renderDashboard();
     else if (route.page === "new") renderNewPayment();
@@ -502,7 +528,9 @@ async function renderPage() {
     else if (route.page === "payment" && route.id) await renderPaymentDetail(route.id);
     else if (route.page === "settings") await renderSettings();
     else if (route.page === "printer") await renderPrinter();
-    else location.hash = "#/dashboard";
+    else if (["approvals","cheques","reports","users"].includes(route.page)) {
+      await renderPhase2Page(route.page,$("#page-content"),state.user);
+    } else location.hash = "#/dashboard";
   } catch (error) {
     if (error.status === 401) {
       state.user = null;
@@ -645,13 +673,14 @@ function handleClick(event) {
     showTestPrint();
   } else if (action === "ble-check") {
     checkBle();
+  } else if (["approval-approve","approval-reject","cheque-issued","cheque-cleared","cheque-void","user-save","user-toggle","user-reset","report-csv"].includes(action)) {
+    handlePhase2Action(action,actionElement).catch(error=>notify("ดำเนินการไม่สำเร็จ",error.message,"error"));
   }
 }
-
 async function handleSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
-  if (!["auth-form", "payment-form", "settings-form", "garuda-form", "search-form"].includes(form.id)) return;
+  if (!["auth-form", "payment-form", "settings-form", "garuda-form", "search-form", "cheque-form", "report-filter", "user-create-form"].includes(form.id)) return;
   event.preventDefault();
 
   if (form.id === "search-form") {
@@ -663,6 +692,10 @@ async function handleSubmit(event) {
   const submitButton = form.querySelector('button[type="submit"]');
   if (submitButton) submitButton.disabled = true;
   try {
+    if (["cheque-form","report-filter","user-create-form"].includes(form.id)) {
+      await handlePhase2Submit(form);
+      return;
+    }
     if (form.id === "auth-form") {
       const data = Object.fromEntries(new FormData(form).entries());
       if ($("#setupSecret")) await api("/api/setup", { method: "POST", body: JSON.stringify(data) });
