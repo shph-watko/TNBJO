@@ -91,7 +91,7 @@ Migration 0002_phase2_workflow_cheques.sql:
 - Creates cheque_register
 - Adds indexes for approval queue and cheque status/date
 
-Existing Phase 1 payment records default to not_required; they are not retroactively pushed into the new approval queue. Only newly created payment orders enter pending_review.
+Existing Phase 1 payment records default to not_required; they are not retroactively pushed into the new approval queue. An admin or finance user can open an old payment detail and use the Submit for approval action to create the two approval steps for that legacy document. Only newly created payment orders enter pending_review automatically.
 
 ## Cloudflare deployment
 
@@ -106,6 +106,7 @@ The Worker tnbjo was redeployed with the Phase 2 API and UI modules. Existing D1
 - Confirm the document appears in the review queue but not the final admin queue.
 - Sign in as reviewer, approve the document, and confirm the admin queue receives it.
 - Sign in as admin and approve the document.
+- For the legacy Phase 1 cheque document, open its detail page as admin/finance and submit it into the new approval process; complete reviewer and admin steps before registering its cheque number.
 - Confirm approval status becomes approved and both steps have actor/time metadata.
 - Create a cheque-method payment, complete both approval steps, and register its cheque number.
 - Check that the cheque amount matches the approved payment order and cannot be changed through the cheque form.
