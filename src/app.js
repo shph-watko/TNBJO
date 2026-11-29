@@ -823,75 +823,76 @@ function bahtText(satangValue) {
 
 function paymentDocumentHtml(payment, settings, paper) {
   const cancelled = payment.status === "cancelled";
-  const garuda = settings.garudaEnabled ? '<img class="garuda" src="/api/branding/garuda" alt="ตราครุฑ" />' : "";
-  const address = settings.organizationAddress ? '<div>' + esc(settings.organizationAddress) + '</div>' : "";
-  const unit = settings.organizationUnit ? '<div>' + esc(settings.organizationUnit) + '</div>' : "";
-  const watermark = cancelled ? '<div class="print-watermark">ยกเลิก</div>' : "";
+  const garuda = settings.garudaEnabled
+    ? '<img class="garuda" src="/api/branding/garuda" alt="ตราครุฑ" />'
+    : "";
+  const watermark = cancelled ? '<div class="print-watermark">ยกเลิกเอกสาร</div>' : "";
+  const orgName = esc(settings.organizationName || "");
+  const unit = settings.organizationUnit ? '<div class="print-org-unit">' + esc(settings.organizationUnit) + '</div>' : "";
+  const address = settings.organizationAddress ? '<div class="print-org-address">' + esc(settings.organizationAddress) + '</div>' : "";
   if (paper === "80mm") {
-    return `
-      <article class="receipt-document">
-        <div class="print-center">${garuda}<div style="font-size:17pt;font-weight:700">${esc(settings.organizationName)}</div>${unit}${address}
-          <div style="font-size:17pt;font-weight:700;margin-top:5px">ใบสั่งจ่ายเงิน</div>
-        </div>
-        ${watermark}
-        <div class="print-rule"></div>
-        <div><strong>เลขที่:</strong> ${esc(payment.document_no)}</div>
-        <div><strong>วันที่:</strong> ${esc(dateThai(payment.document_date))}</div>
-        <div class="print-rule"></div>
-        <div><strong>ผู้รับเงิน</strong></div><div>${esc(payment.payee_name)}</div>
-        ${payment.payee_tax_id ? '<div><strong>เลขผู้เสียภาษี:</strong> ' + esc(payment.payee_tax_id) + '</div>' : ""}
-        <div style="margin-top:5px"><strong>รายการ</strong></div><div>${esc(payment.purpose)}</div>
-        ${payment.source_document_no ? '<div><strong>เอกสารอ้างอิง:</strong> ' + esc(payment.source_document_no) + '</div>' : ""}
-        ${payment.budget_code ? '<div><strong>รหัสงบประมาณ:</strong> ' + esc(payment.budget_code) + '</div>' : ""}
-        <div class="print-rule"></div>
-        <div style="display:flex;justify-content:space-between;font-size:17pt;font-weight:700"><span>จำนวนเงิน</span><span>${money(payment.amount_satang)} บาท</span></div>
-        <div><strong>ตัวอักษร:</strong> ${esc(bahtText(payment.amount_satang))}</div>
-        <div><strong>วิธีจ่าย:</strong> ${esc(methodLabel(payment.payment_method))}</div>
-        ${payment.note ? '<div><strong>หมายเหตุ:</strong> ' + esc(payment.note) + '</div>' : ""}
-        <div class="print-rule"></div>
-        <div class="print-center">ผู้จัดทำ</div>
-        <div class="print-center" style="margin-top:8mm">........................................</div>
-        <div class="print-center">${esc(payment.created_by_name || "")}</div>
-        <div class="print-center" style="margin-top:8mm">ผู้มีอำนาจลงนาม</div>
-        <div class="print-center" style="margin-top:8mm">........................................</div>
-        <div class="print-center">${esc(settings.signerName || "")}</div>
-        <div class="print-center">${esc(settings.signerTitle || "")}</div>
-        <div class="print-rule"></div>
-        <div class="print-center" style="font-size:10pt">Powered by TNBJO</div>
-      </article>`;
+    return '<article class="receipt-document">' +
+      '<header class="receipt-header ' + (garuda ? "has-garuda" : "no-garuda") + '">' +
+        (garuda ? '<div class="receipt-logo">' + garuda + '</div>' : "") +
+        '<div class="receipt-org">' +
+          '<div class="receipt-org-name">' + orgName + '</div>' + unit + address +
+        '</div>' +
+      '</header>' +
+      '<div class="receipt-title">ใบสั่งจ่ายเงิน</div>' +
+      watermark +
+      '<div class="receipt-meta">' +
+        '<div><strong>เลขที่เอกสาร</strong><br>' + esc(payment.document_no) + '</div>' +
+        '<div><strong>วันที่</strong><br>' + esc(dateThai(payment.document_date)) + '</div>' +
+      '</div>' +
+      '<div class="receipt-rule"></div>' +
+      '<section class="receipt-field"><strong>ผู้รับเงิน</strong><div class="receipt-value receipt-payee">' + esc(payment.payee_name) + '</div>' +
+        (payment.payee_tax_id ? '<div><strong>เลขประจำตัวผู้เสียภาษี:</strong> ' + esc(payment.payee_tax_id) + '</div>' : "") +
+      '</section>' +
+      '<section class="receipt-field"><strong>รายละเอียด / วัตถุประสงค์</strong><div class="receipt-value">' + esc(payment.purpose) + '</div></section>' +
+      '<div class="receipt-reference">' +
+        (payment.source_document_no ? '<div><strong>เอกสารอ้างอิง:</strong> ' + esc(payment.source_document_no) + '</div>' : "") +
+        (payment.budget_code ? '<div><strong>รหัสงบประมาณ:</strong> ' + esc(payment.budget_code) + '</div>' : "") +
+      '</div>' +
+      '<section class="receipt-amount">' +
+        '<div class="receipt-amount-label">จำนวนเงิน</div>' +
+        '<div class="receipt-amount-value">' + money(payment.amount_satang) + ' บาท</div>' +
+        '<div class="receipt-amount-words">(' + esc(bahtText(payment.amount_satang)) + ')</div>' +
+      '</section>' +
+      '<div class="receipt-payment-method"><strong>วิธีการจ่าย:</strong> ' + esc(methodLabel(payment.payment_method)) + '</div>' +
+      (payment.note ? '<div class="receipt-field"><strong>หมายเหตุ:</strong> ' + esc(payment.note) + '</div>' : "") +
+      (cancelled ? '<div class="receipt-field receipt-cancel-reason"><strong>เหตุผลยกเลิก:</strong> ' + esc(payment.cancel_reason || "—") + '</div>' : "") +
+      '<section class="receipt-signatures">' +
+        '<div class="receipt-signature-block"><div class="receipt-signature-title">ผู้จัดทำ</div><div class="receipt-signature-space"></div><div class="receipt-signature-line"></div><div class="receipt-signature-name">(' + esc(payment.created_by_name || "") + ')</div><div class="receipt-signature-date">วันที่ ................................</div></div>' +
+        '<div class="receipt-signature-block"><div class="receipt-signature-title">ผู้มีอำนาจลงนาม</div><div class="receipt-signature-space"></div><div class="receipt-signature-line"></div><div class="receipt-signature-name">(' + esc(settings.signerName || "") + ')</div><div class="receipt-signature-position">' + esc(settings.signerTitle || "") + '</div><div class="receipt-signature-date">วันที่ ................................</div></div>' +
+      '</section>' +
+      '<div class="receipt-footer">เอกสารที่จัดทำผ่านระบบ TNBJO</div>' +
+      '</article>';
   }
-  return `
-    <article class="a4-document">
-      <header class="print-center" style="margin-bottom:9mm">
-        ${garuda}
-        <div style="font-size:22pt;font-weight:700">${esc(settings.organizationName)}</div>
-        ${unit}${address}
-        <div style="font-size:22pt;font-weight:700;margin-top:5mm">ใบสั่งจ่ายเงิน</div>
-      </header>
-      ${watermark}
-      <div style="display:flex;justify-content:space-between;margin-bottom:8mm">
-        <div><strong>เลขที่เอกสาร:</strong> ${esc(payment.document_no)}</div>
-        <div><strong>วันที่:</strong> ${esc(dateThai(payment.document_date))}</div>
-      </div>
-      <table class="print-table">
-        <tbody>
-          <tr><th style="width:28%">ผู้รับเงิน</th><td>${esc(payment.payee_name)}</td></tr>
-          <tr><th>เลขประจำตัวผู้เสียภาษี</th><td>${esc(payment.payee_tax_id || "—")}</td></tr>
-          <tr><th>รายละเอียด / วัตถุประสงค์</th><td>${esc(payment.purpose)}</td></tr>
-          <tr><th>เอกสารอ้างอิง</th><td>${esc(payment.source_document_no || "—")}</td></tr>
-          <tr><th>วิธีการจ่ายเงิน</th><td>${esc(methodLabel(payment.payment_method))}</td></tr>
-          <tr><th>รหัสงบประมาณ</th><td>${esc(payment.budget_code || "—")}</td></tr>
-          <tr><th>จำนวนเงิน (บาท)</th><td class="print-right" style="font-size:20pt;font-weight:700">${money(payment.amount_satang)}</td></tr>
-          <tr><th>จำนวนเงิน (ตัวอักษร)</th><td>${esc(bahtText(payment.amount_satang))}</td></tr>
-          <tr><th>หมายเหตุ</th><td>${esc(payment.note || "—")}</td></tr>
-        </tbody>
-      </table>
-      <div class="print-signatures">
-        <div><div class="signature-line"></div><div>ผู้จัดทำ</div><div>( ${esc(payment.created_by_name || "")} )</div></div>
-        <div><div class="signature-line"></div><div>ผู้มีอำนาจลงนาม</div><div>( ${esc(settings.signerName || "")} )</div><div>${esc(settings.signerTitle || "")}</div></div>
-      </div>
-      <div class="print-center" style="margin-top:18mm;font-size:11pt">เอกสารที่จัดทำผ่านระบบ TNBJO</div>
-    </article>`;
+  return '<article class="a4-document">' +
+    '<header class="a4-header ' + (garuda ? "has-garuda" : "no-garuda") + '">' +
+      (garuda ? '<div class="a4-logo">' + garuda + '</div>' : "") +
+      '<div class="a4-heading-text">' +
+        '<div class="a4-org-name">' + orgName + '</div>' + unit + address +
+        '<div class="a4-title">ใบสั่งจ่ายเงิน</div>' +
+      '</div>' +
+    '</header>' +
+    watermark +
+    '<div class="a4-meta"><div><strong>เลขที่เอกสาร:</strong> ' + esc(payment.document_no) + '</div><div><strong>วันที่:</strong> ' + esc(dateThai(payment.document_date)) + '</div></div>' +
+    '<table class="print-table"><tbody>' +
+      '<tr><th>ผู้รับเงิน</th><td>' + esc(payment.payee_name) + '</td><th>เลขประจำตัวผู้เสียภาษี</th><td>' + esc(payment.payee_tax_id || "—") + '</td></tr>' +
+      '<tr><th>รายละเอียด / วัตถุประสงค์</th><td colspan="3">' + esc(payment.purpose) + '</td></tr>' +
+      '<tr><th>เอกสารอ้างอิง</th><td>' + esc(payment.source_document_no || "—") + '</td><th>วิธีการจ่ายเงิน</th><td>' + esc(methodLabel(payment.payment_method)) + '</td></tr>' +
+      '<tr><th>รหัสงบประมาณ</th><td>' + esc(payment.budget_code || "—") + '</td><th>จำนวนเงิน (บาท)</th><td class="print-right a4-amount">' + money(payment.amount_satang) + '</td></tr>' +
+      '<tr><th>จำนวนเงิน (ตัวอักษร)</th><td colspan="3">' + esc(bahtText(payment.amount_satang)) + '</td></tr>' +
+      '<tr><th>หมายเหตุ</th><td colspan="3">' + esc(payment.note || "—") + '</td></tr>' +
+    '</tbody></table>' +
+    (cancelled ? '<div class="a4-cancel-reason"><strong>เหตุผลยกเลิก:</strong> ' + esc(payment.cancel_reason || "—") + '</div>' : "") +
+    '<section class="a4-signatures">' +
+      '<div class="a4-signature-block"><div class="a4-signature-title">ผู้จัดทำ</div><div class="a4-signature-space"></div><div class="a4-signature-line"></div><div>(' + esc(payment.created_by_name || "") + ')</div><div>วันที่ ................................</div></div>' +
+      '<div class="a4-signature-block"><div class="a4-signature-title">ผู้มีอำนาจลงนาม</div><div class="a4-signature-space"></div><div class="a4-signature-line"></div><div>(' + esc(settings.signerName || "") + ')</div><div>' + esc(settings.signerTitle || "") + '</div><div>วันที่ ................................</div></div>' +
+    '</section>' +
+    '<div class="a4-footer">เอกสารที่จัดทำผ่านระบบ TNBJO</div>' +
+    '</article>';
 }
 
 async function bootPrint(id, paper) {
