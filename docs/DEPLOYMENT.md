@@ -67,7 +67,9 @@ The .dev.vars.example file contains a placeholder only; do not use it as a real 
 - Chrome opens the real Android print dialog. Choose the JP80 only if it is exposed by an installed Android print service or driver.
 - Confirm actual paper size, margins, Thai glyph rendering, print density and cutter operation on paper.
 
-The application records that a print dialog was requested. It cannot verify that the printer physically produced a page.
+For direct Bluetooth printing, use the Center Printer menu, press Connect JP80, select the device, and ensure the expected GATT service and writable characteristic are found. Test-print first. The candidate profile is specifically documented for JP80H-UB; the supplied listing only names JP80, so hardware match remains unverified.
+
+A successful Bluetooth send means the browser wrote ESC/POS bytes into the BLE characteristic. It does not prove the paper physically printed or the cutter moved. Verify on the actual unit.
 
 ## Bluetooth direct-print gate
 
