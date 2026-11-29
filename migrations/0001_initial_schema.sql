@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS print_logs (
   user_id TEXT NOT NULL REFERENCES users(id),
   document_id TEXT NOT NULL REFERENCES payment_orders(id),
   paper_size TEXT NOT NULL CHECK (paper_size IN ('80mm', 'A4')),
-  action TEXT NOT NULL CHECK (action IN ('print_requested')),
+  action TEXT NOT NULL CHECK (action IN ('print_requested', 'bluetooth_transfer_completed')),
   created_at TEXT NOT NULL
 );
 
