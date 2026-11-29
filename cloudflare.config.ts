@@ -1,5 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
-import * as entrypoint from "./src/index.js" with { type: "cf-worker" };
+import * as entrypoint from "./src/cloudflare-entry.js" with { type: "cf-worker" };
 
 export default defineConfig({
   worker: {
