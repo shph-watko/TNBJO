@@ -169,7 +169,11 @@ function downloadReportCsv(){
     ({pending_review:"รอตรวจสอบ",pending_approval:"รออนุมัติ",approved:"อนุมัติแล้ว",rejected:"ไม่อนุมัติ",not_required:"ไม่ต้องอนุมัติ"}[r.approval_status]||r.approval_status),
     r.created_by_name
   ]);
-  const cell=(v)=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const cell=(v)=>{
+    const text=String(v??"");
+    const safe=/^[=+@\\-\\t\\r]/.test(text)?"'"+text:text;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  };
   const csv="\uFEFF"+[headers,...rows].map(row=>row.map(cell).join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const link=document.createElement("a");
