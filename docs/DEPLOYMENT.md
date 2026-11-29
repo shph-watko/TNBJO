@@ -81,7 +81,15 @@ The Cloudflare account has the following TNBJO resources:
 - Worker bindings: `DB`, `DOCS`, and secret binding `SETUP_SECRET`
 - `workers.dev` is enabled; Preview URLs are disabled.
 
-The Worker currently serves the HTML/CSS/JS through module-backed responses from `src/cloudflare-entry.js` and delegates API requests to `src/index.js`. This is the deployed bootstrap path. The configured Vite Static Assets path can be adopted in a later build-based deployment; keep the Worker name and bindings unchanged.
+The Worker serves the HTML/CSS/JS through module-backed responses, including the Phase 2 browser module /src/phase2.js, and delegates API requests to src/index.js. The Worker remains named tnbjo; keep the current D1/R2/secret bindings unchanged when redeploying.
+
+## Database migration tracking
+
+Both migrations have already been applied to the TNBJO D1 database. The d1_migrations table is seeded with 0001_initial_schema.sql and 0002_phase2_workflow_cheques.sql so future cf d1 migrations apply runs do not reapply them. For a new environment, apply all migrations normally from the migrations/ directory.
+
+## Phase 2 workflow setup
+
+After the admin account is available, use the จัดการผู้ใช้งาน menu to create at least one reviewer account and one finance account. New payment orders require reviewer step 1 and admin final approval. Without an active reviewer account, newly created documents will remain in the review queue.
 
 ## First physical print
 
@@ -110,4 +118,4 @@ The candidate GATT UUIDs in the app come from the JP80H-UB profile in the third-
 
 ## Production readiness
 
-Phase 1 is an initial implementation, not independent financial-system certification. Before real financial use, validate access controls, backups/restore, document policy, audit retention, legal form requirements and security with the organization. Add multi-user approval workflow and review operational permissions before wider deployment.
+Phase 1 and Phase 2 are an initial implementation, not independent financial-system certification. Before real financial use, validate access controls, backups/restore, document policy, audit retention, legal form requirements and security with the organization. Add multi-user approval workflow and review operational permissions before wider deployment.
