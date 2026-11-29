@@ -504,7 +504,7 @@ async function routeApi(request, env) {
     ).bind(approvalActionMatch[1]).first();
     if (!step) return errorResponse("ไม่พบรายการรออนุมัติ", 404);
     requireRole(user, [step.required_role]);
-    if (step.created_by === user.id) return errorResponse("ผู้จัดทำเอกสารไม่สามารถตรวจสอบหรืออนุมัติเอกสารของตนเองได้", 403);
+    if (step.step_no === 1 && step.created_by === user.id) return errorResponse("ผู้จัดทำเอกสารไม่สามารถตรวจสอบเอกสารของตนเองในขั้นตรวจสอบได้", 403);
     if (step.status !== "pending" || step.payment_status !== "issued") return errorResponse("รายการนี้ถูกดำเนินการไปแล้วหรือไม่อยู่ในขั้นตอนที่อนุมัติได้", 409);
     const actedAt = nowIso();
     const newApprovalStatus = action === "reject" ? "rejected" : step.step_no === 1 ? "pending_approval" : "approved";
@@ -593,8 +593,8 @@ async function routeApi(request, env) {
       await env.DB.batch([
         env.DB.prepare("UPDATE users SET role = ?, is_active = ?, display_name = COALESCE(?, display_name) WHERE id = ?")
           .bind(role,isActive,displayName,userMatch[1]),
-        env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = ? AND (? = 0 OR ? != (SELECT role FROM users WHERE id = ?))")
-          .bind(userMatch[1],isActive,role,userMatch[1]),
+        env.DB.prepare("DELETE FROM auth_sessions WHERE user_id = ?")
+          .bind(userMatch[1]),
         env.DB.prepare("INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?, 'user.updated','user',?,?,?)")
           .bind(crypto.randomUUID(),user.id,userMatch[1],JSON.stringify({role,isActive,displayName}),updatedAt),
       ]);
