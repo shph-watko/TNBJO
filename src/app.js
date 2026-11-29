@@ -119,11 +119,12 @@ function renderShell() {
     : "";
   const mobileLinks = [
     pageLink("dashboard","ภาพรวม","fa-chart-pie",current),
+    pageLink("payments","เอกสาร","fa-folder-open",current),
     ...(canCreate ? [pageLink("new","สร้าง","fa-circle-plus",current)] : []),
     ...(canReview ? [pageLink("approvals","อนุมัติ","fa-stamp",current)] : []),
     pageLink("cheques","เช็ค","fa-money-check",current),
     pageLink("reports","รายงาน","fa-chart-column",current),
-  ].slice(0,5).map(link=>link.replace('class="nav-link ','class="')).join("");
+  ].slice(0,6).map(link=>link.replace('class="nav-link ','class="')).join("");
   app.innerHTML = `
     <div class="app-shell">
       <aside class="sidebar">
@@ -187,6 +188,15 @@ async function renderDashboard() {
   content.innerHTML = '<div class="loading"><i class="fa-solid fa-circle-notch fa-spin"></i>กำลังอ่านข้อมูลจากฐานข้อมูล</div>';
   const data = await api("/api/dashboard");
   const s = data.summary || {};
+  const quickCards = [
+    ...(["admin","finance"].includes(state.user?.role) ? ['<a class="quick-card" href="#/new"><div class="quick-icon"><i class="fa-solid fa-file-circle-plus"></i></div><div><strong>จัดทำใบสั่งจ่าย</strong><span>บันทึกข้อมูลและส่งเข้ากระบวนการอนุมัติ</span></div></a>'] : []),
+    '<a class="quick-card" href="#/payments"><div class="quick-icon"><i class="fa-solid fa-folder-open"></i></div><div><strong>ทะเบียนเอกสาร</strong><span>ค้นหาและเปิดดูเอกสารย้อนหลัง</span></div></a>',
+    ...(["admin","reviewer"].includes(state.user?.role) ? ['<a class="quick-card" href="#/approvals"><div class="quick-icon"><i class="fa-solid fa-stamp"></i></div><div><strong>ตรวจสอบและอนุมัติ</strong><span>ดำเนินการตามลำดับผู้ตรวจสอบและผู้อนุมัติ</span></div></a>'] : []),
+    '<a class="quick-card" href="#/cheques"><div class="quick-icon"><i class="fa-solid fa-money-check"></i></div><div><strong>ทะเบียนเช็ค</strong><span>บันทึกเลขที่เช็คและติดตามสถานะ</span></div></a>',
+    '<a class="quick-card" href="#/reports"><div class="quick-icon"><i class="fa-solid fa-chart-column"></i></div><div><strong>รายงานการจ่ายเงิน</strong><span>กรองข้อมูลและส่งออก CSV</span></div></a>',
+    '<a class="quick-card" href="#/printer"><div class="quick-icon"><i class="fa-solid fa-print"></i></div><div><strong>ศูนย์เครื่องพิมพ์</strong><span>ตรวจสอบและทดสอบหน้าพิมพ์</span></div></a>',
+    ...(state.user?.role === "admin" ? ['<a class="quick-card" href="#/users"><div class="quick-icon"><i class="fa-solid fa-users-gear"></i></div><div><strong>จัดการผู้ใช้งาน</strong><span>สร้างบัญชีและกำหนดสิทธิ์</span></div></a>','<a class="quick-card" href="#/settings"><div class="quick-icon"><i class="fa-solid fa-gear"></i></div><div><strong>ตั้งค่าหน่วยงาน</strong><span>กำหนดหัวเอกสารและตราสัญลักษณ์</span></div></a>'] : [])
+  ].join("");
   content.innerHTML = `
     ${pageHeading("ภาพรวมระบบ", "ข้อมูลสรุปจากเอกสารที่บันทึกไว้ในฐานข้อมูล", '<a class="button button-primary" href="#/new"><i class="fa-solid fa-plus"></i> สร้างใบสั่งจ่าย</a>')}
     <section class="kpi-grid">
@@ -198,14 +208,7 @@ async function renderDashboard() {
       <div class="kpi-card"><div class="kpi-top"><span>เอกสารยกเลิก</span><div class="kpi-icon"><i class="fa-solid fa-ban"></i></div></div><div class="kpi-value">${Number(s.cancelled_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">เก็บประวัติไว้ตรวจสอบย้อนหลัง</div></div>
       <div class="kpi-card"><div class="kpi-top"><span>ยอดใบสั่งจ่ายเดือนนี้</span><div class="kpi-icon"><i class="fa-solid fa-coins"></i></div></div><div class="kpi-value">${money(s.amount_this_month || 0)}</div><div class="kpi-foot">บาท · นับเฉพาะเอกสารที่ยังไม่ยกเลิก</div></div>
     </section>
-    <div class="quick-grid">
-      <a class="quick-card" href="#/new"><div class="quick-icon"><i class="fa-solid fa-file-circle-plus"></i></div><div><strong>จัดทำใบสั่งจ่าย</strong><span>บันทึกข้อมูลและออกเลขที่เอกสาร</span></div></a>
-      <a class="quick-card" href="#/payments"><div class="quick-icon"><i class="fa-solid fa-folder-open"></i></div><div><strong>ทะเบียนเอกสาร</strong><span>ค้นหาและเปิดดูเอกสารย้อนหลัง</span></div></a>
-      <a class="quick-card" href="#/approvals"><div class="quick-icon"><i class="fa-solid fa-stamp"></i></div><div><strong>ตรวจสอบและอนุมัติ</strong><span>ดำเนินการตามลำดับผู้ตรวจสอบและผู้อนุมัติ</span></div></a>
-      <a class="quick-card" href="#/cheques"><div class="quick-icon"><i class="fa-solid fa-money-check"></i></div><div><strong>ทะเบียนเช็ค</strong><span>บันทึกเลขที่เช็คและสถานะการเรียกเก็บ</span></div></a>
-      <a class="quick-card" href="#/reports"><div class="quick-icon"><i class="fa-solid fa-chart-column"></i></div><div><strong>รายงานการจ่ายเงิน</strong><span>กรองข้อมูลและส่งออก CSV</span></div></a>
-      <a class="quick-card" href="#/printer"><div class="quick-icon"><i class="fa-solid fa-print"></i></div><div><strong>ศูนย์เครื่องพิมพ์</strong><span>ตรวจสอบและทดสอบหน้าพิมพ์</span></div></a>
-    </div>
+    <div class="quick-grid">${quickCards}</div>
     <section class="panel">
       <div class="panel-head"><h2>เอกสารที่ออกล่าสุด</h2><a class="small doc-number" href="#/payments">ดูทะเบียนทั้งหมด <i class="fa-solid fa-arrow-right"></i></a></div>
       ${data.recent?.length ? '<div class="data-table-wrap"><table><thead><tr><th>เลขที่เอกสาร</th><th>วันที่</th><th>ผู้รับเงิน</th><th>วิธีจ่าย</th><th>จำนวนเงิน</th><th>สถานะ</th></tr></thead><tbody>' + paymentRows(data.recent) + '</tbody></table></div>' : emptyState("ยังไม่มีรายการในระบบ", "เริ่มจัดทำใบสั่งจ่ายเพื่อให้ข้อมูลจริงปรากฏในหน้านี้", '<a class="button button-primary" href="#/new">จัดทำใบสั่งจ่าย</a>')}
