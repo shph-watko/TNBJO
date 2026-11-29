@@ -84,6 +84,10 @@ function statusLabel(value) {
 function approvalStatusText(value) {
   return ({pending_review:"รอตรวจสอบ",pending_approval:"รออนุมัติขั้นสุดท้าย",approved:"อนุมัติแล้ว",rejected:"ไม่อนุมัติ",not_required:"ไม่ต้องอนุมัติ"})[value] || "—";
 }
+function approvalBadge(value) {
+  const cls = ({pending_review:"status-pending",pending_approval:"status-pending",approved:"status-issued",rejected:"status-cancelled",not_required:"status-muted"})[value] || "status-muted";
+  return '<span class="status '+cls+'">'+esc(approvalStatusText(value))+'</span>';
+}
 
 function pageFromHash() {
   const route = (location.hash.replace(/^#\/?/, "") || "dashboard").split("?")[0];
@@ -171,7 +175,7 @@ function emptyState(title, description, action = "") {
 }
 
 function paymentRows(payments) {
-  if (!payments.length) return '<tr><td colspan="6">' + emptyState("ยังไม่มีเอกสาร", "เมื่อบันทึกใบสั่งจ่าย รายการจริงจะแสดงในทะเบียนนี้") + '</td></tr>';
+  if (!payments.length) return '<tr><td colspan="7">' + emptyState("ยังไม่มีเอกสาร", "เมื่อบันทึกใบสั่งจ่าย รายการจริงจะแสดงในทะเบียนนี้") + '</td></tr>';
   return payments.map((payment) => `
     <tr>
       <td><a class="doc-number" href="#/payment/${encodeURIComponent(payment.id)}">${esc(payment.document_no)}</a></td>
@@ -180,6 +184,7 @@ function paymentRows(payments) {
       <td>${esc(methodLabel(payment.payment_method))}</td>
       <td class="text-right">${money(payment.amount_satang)} บาท</td>
       <td>${statusLabel(payment.status)}</td>
+      <td>${approvalBadge(payment.approval_status)}</td>
     </tr>`).join("");
 }
 
@@ -198,7 +203,7 @@ async function renderDashboard() {
     ...(state.user?.role === "admin" ? ['<a class="quick-card" href="#/users"><div class="quick-icon"><i class="fa-solid fa-users-gear"></i></div><div><strong>จัดการผู้ใช้งาน</strong><span>สร้างบัญชีและกำหนดสิทธิ์</span></div></a>','<a class="quick-card" href="#/settings"><div class="quick-icon"><i class="fa-solid fa-gear"></i></div><div><strong>ตั้งค่าหน่วยงาน</strong><span>กำหนดหัวเอกสารและตราสัญลักษณ์</span></div></a>'] : [])
   ].join("");
   content.innerHTML = `
-    ${pageHeading("ภาพรวมระบบ", "ข้อมูลสรุปจากเอกสารที่บันทึกไว้ในฐานข้อมูล", '<a class="button button-primary" href="#/new"><i class="fa-solid fa-plus"></i> สร้างใบสั่งจ่าย</a>')}
+    ${pageHeading("ภาพรวมระบบ", "ข้อมูลสรุปจากเอกสารที่บันทึกไว้ในฐานข้อมูล", ["admin","finance"].includes(state.user?.role) ? '<a class="button button-primary" href="#/new"><i class="fa-solid fa-plus"></i> สร้างใบสั่งจ่าย</a>' : "")}
     <section class="kpi-grid">
       <div class="kpi-card"><div class="kpi-top"><span>รอตรวจสอบ</span><div class="kpi-icon"><i class="fa-solid fa-magnifying-glass"></i></div></div><div class="kpi-value">${Number(s.pending_review_documents || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">รอผู้ตรวจสอบดำเนินการ</div></div>
       <div class="kpi-card"><div class="kpi-top"><span>รออนุมัติขั้นสุดท้าย</span><div class="kpi-icon"><i class="fa-solid fa-stamp"></i></div></div><div class="kpi-value">${Number(s.pending_final_approval || 0).toLocaleString("th-TH")}</div><div class="kpi-foot">รอผู้ดูแลระบบอนุมัติ</div></div>
@@ -211,7 +216,7 @@ async function renderDashboard() {
     <div class="quick-grid">${quickCards}</div>
     <section class="panel">
       <div class="panel-head"><h2>เอกสารที่ออกล่าสุด</h2><a class="small doc-number" href="#/payments">ดูทะเบียนทั้งหมด <i class="fa-solid fa-arrow-right"></i></a></div>
-      ${data.recent?.length ? '<div class="data-table-wrap"><table><thead><tr><th>เลขที่เอกสาร</th><th>วันที่</th><th>ผู้รับเงิน</th><th>วิธีจ่าย</th><th>จำนวนเงิน</th><th>สถานะ</th></tr></thead><tbody>' + paymentRows(data.recent) + '</tbody></table></div>' : emptyState("ยังไม่มีรายการในระบบ", "เริ่มจัดทำใบสั่งจ่ายเพื่อให้ข้อมูลจริงปรากฏในหน้านี้", '<a class="button button-primary" href="#/new">จัดทำใบสั่งจ่าย</a>')}
+      ${data.recent?.length ? '<div class="data-table-wrap"><table><thead><tr><th>เลขที่เอกสาร</th><th>วันที่</th><th>ผู้รับเงิน</th><th>วิธีจ่าย</th><th>จำนวนเงิน</th><th>สถานะเอกสาร</th><th>สถานะอนุมัติ</th></tr></thead><tbody>' + paymentRows(data.recent) + '</tbody></table></div>' : emptyState("ยังไม่มีรายการในระบบ", "เริ่มจัดทำใบสั่งจ่ายเพื่อให้ข้อมูลจริงปรากฏในหน้านี้", '<a class="button button-primary" href="#/new">จัดทำใบสั่งจ่าย</a>')}
     </section>
     <div class="notice info" style="margin-top:18px"><i class="fa-solid fa-circle-info"></i><div>ยอดบน Dashboard เป็นยอดจากใบสั่งจ่ายที่บันทึกจริงในฐานข้อมูลเท่านั้น ระบบ Phase 1 ยังไม่บันทึกผลการจ่ายเงินจริงหรือการเคลียร์เช็ค</div></div>`;
 }
@@ -231,7 +236,7 @@ async function renderPayments() {
           <button class="button button-outline" type="submit"><i class="fa-solid fa-search"></i> ค้นหา</button>
         </form>
         <div class="data-table-wrap">
-          ${data.payments?.length ? '<table><thead><tr><th>เลขที่เอกสาร</th><th>วันที่</th><th>ผู้รับเงิน</th><th>วิธีจ่าย</th><th>จำนวนเงิน</th><th>สถานะ</th></tr></thead><tbody>' + paymentRows(data.payments) + '</tbody></table>' : emptyState("ไม่พบเอกสาร", q ? "ไม่พบข้อมูลที่ตรงกับคำค้นหา" : "ยังไม่มีเอกสารในทะเบียน")}
+          ${data.payments?.length ? '<table><thead><tr><th>เลขที่เอกสาร</th><th>วันที่</th><th>ผู้รับเงิน</th><th>วิธีจ่าย</th><th>จำนวนเงิน</th><th>สถานะเอกสาร</th><th>สถานะอนุมัติ</th></tr></thead><tbody>' + paymentRows(data.payments) + '</tbody></table>' : emptyState("ไม่พบเอกสาร", q ? "ไม่พบข้อมูลที่ตรงกับคำค้นหา" : "ยังไม่มีเอกสารในทะเบียน")}
         </div>
         <div class="help" style="margin-top:12px">แสดงไม่เกิน 100 รายการล่าสุด · คลิกเลขที่เอกสารเพื่อดูรายละเอียดและสั่งพิมพ์</div>
       </div>
