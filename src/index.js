@@ -469,7 +469,7 @@ async function routeApi(request, env) {
     return new Response(object.body, { headers });
   }
 
-  const submitApprovalMatch = path.match(/^\\/api\\/payments\\/([0-9a-f-]{36})\\/submit-approval$/i);
+  const submitApprovalMatch = path.match(/^\/api\/payments\/([0-9a-f-]{36})\/submit-approval$/i);
   if (submitApprovalMatch && method === "POST") {
     requireSameOrigin(request);
     requireRole(user, ["admin","finance"]);
