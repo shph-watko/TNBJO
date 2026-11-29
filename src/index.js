@@ -469,6 +469,32 @@ async function routeApi(request, env) {
     return new Response(object.body, { headers });
   }
 
+  const submitApprovalMatch = path.match(/^\\/api\\/payments\\/([0-9a-f-]{36})\\/submit-approval$/i);
+  if (submitApprovalMatch && method === "POST") {
+    requireSameOrigin(request);
+    requireRole(user, ["admin","finance"]);
+    const payment = await env.DB.prepare(
+      "SELECT id, document_no, created_by, status, approval_status FROM payment_orders WHERE id = ? LIMIT 1"
+    ).bind(submitApprovalMatch[1]).first();
+    if (!payment) return errorResponse("ไม่พบใบสั่งจ่าย",404);
+    if (payment.status !== "issued" || payment.approval_status !== "not_required") {
+      return errorResponse("เอกสารนี้ไม่ได้อยู่ในสถานะที่ส่งเข้ากระบวนการอนุมัติได้",409);
+    }
+    const now=nowIso();
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE payment_orders SET approval_status='pending_review', updated_at=? WHERE id=? AND status='issued' AND approval_status='not_required'")
+        .bind(now,payment.id),
+      env.DB.prepare("INSERT INTO payment_approvals (id,payment_id,step_no,step_name,required_role,status,created_at) SELECT ?,?,1,'ตรวจสอบเอกสาร','reviewer','pending',? WHERE EXISTS (SELECT 1 FROM payment_orders WHERE id=? AND approval_status='pending_review')")
+        .bind(crypto.randomUUID(),payment.id,now,payment.id),
+      env.DB.prepare("INSERT INTO payment_approvals (id,payment_id,step_no,step_name,required_role,status,created_at) SELECT ?,?,2,'อนุมัติขั้นสุดท้าย','admin','waiting',? WHERE EXISTS (SELECT 1 FROM payment_orders WHERE id=? AND approval_status='pending_review')")
+        .bind(crypto.randomUUID(),payment.id,now,payment.id),
+      env.DB.prepare("INSERT INTO audit_logs (id,user_id,action,entity_type,entity_id,details_json,created_at) SELECT ?,?,'payment_order.submitted_for_approval','payment_order',?,?,? WHERE EXISTS (SELECT 1 FROM payment_orders WHERE id=? AND approval_status='pending_review')")
+        .bind(crypto.randomUUID(),user.id,payment.id,JSON.stringify({documentNo:payment.document_no,submittedBy:user.role}),now,payment.id)
+    ]);
+    if(!results[0].meta||results[0].meta.changes!==1) return errorResponse("เอกสารถูกส่งเข้ากระบวนการอนุมัติไปแล้ว กรุณาโหลดใหม่",409);
+    return responseJson({ok:true,approval_status:"pending_review"});
+  }
+
   if (path === "/api/approvals" && method === "GET") {
     requireRole(user, ["reviewer", "admin"]);
     const params = new URLSearchParams(url.search);
